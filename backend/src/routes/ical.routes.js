@@ -1,0 +1,63 @@
+const express = require('express');
+const { body, param, query: queryValidator } = require('express-validator');
+const icalController = require('../controllers/ical.controller');
+const { validate } = require('../middleware/validate.middleware');
+const { authenticate, requireAdmin, requireWriteAccess } = require('../middleware/auth.middleware');
+
+const router = express.Router();
+
+// PUBLIC: iCal export feed (no auth - OTAs need to access this)
+router.get('/export/:roomId', [
+  param('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
+  validate
+], icalController.exportRoomCalendar);
+
+// Protected routes below
+router.use(authenticate);
+
+// GET /api/ical/export-token/:roomId - returns HMAC token needed for /export/:roomId
+router.get('/export-token/:roomId', [
+  param('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
+  validate
+], icalController.getExportToken);
+
+
+
+// GET /api/ical/sources?roomId=...
+router.get('/sources', icalController.getSources);
+
+// POST /api/ical/sources (Admin only)
+router.post('/sources', requireAdmin, [
+  body('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
+  body('sourceName').trim().notEmpty().withMessage('Tên nguồn không được để trống'),
+  body('icalUrl').trim().isURL().withMessage('URL iCal không hợp lệ'),
+  validate
+], icalController.createSource);
+
+// DELETE /api/ical/sources/:id (Admin only)
+router.delete('/sources/:id', requireAdmin, [
+  param('id').isUUID().withMessage('ID không hợp lệ'),
+  validate
+], icalController.deleteSource);
+
+// POST /api/ical/sync - Sync all sources
+router.post('/sync', requireAdmin, icalController.syncAll);
+
+// POST /api/ical/sync/:id - Sync single source
+router.post('/sync/:id', requireAdmin, [
+  param('id').isUUID().withMessage('ID không hợp lệ'),
+  validate
+], icalController.syncOne);
+
+// GET /api/ical/external-bookings?roomId=...
+// GET /api/ical/external-bookings?roomId=...
+router.get('/external-bookings', icalController.getExternalBookings);
+
+// POST /api/ical/external-bookings/:id/attach - convert OTA block to editable booking
+// Bug #2 fix: đây là hành động ghi (INSERT vào bookings) nên phải chặn viewer/collaborator.
+router.post('/external-bookings/:id/attach', requireWriteAccess, [
+  param('id').isUUID().withMessage('ID không hợp lệ'),
+  validate
+], icalController.attachBookingToExternal);
+
+module.exports = router;

@@ -1,0 +1,256 @@
+=============================================================
+HƯỚNG DẪN CẬP NHẬT DATABASE - LOẠI BỎ LOGIC GIÁ LỄ
+=============================================================
+
+Sau khi loại bỏ tính năng giá ngày lễ, cần cập nhật database để tránh lỗi dữ liệu.
+
+=============================================================
+COPY VÀ CHẠY SQL NÀY TRONG CLOUD VIEW > RUN SQL
+=============================================================
+
+-- ============================================
+-- BƯỚC 1: THÊM CỘT MỚI CHO GIÁ TÙY CHỌN
+-- ============================================
+
+-- Thêm cột đánh dấu có dùng giá tùy chọn cho booking
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS is_custom_price BOOLEAN DEFAULT FALSE;
+
+-- Thêm cột đánh dấu có dùng giá tùy chọn cho thuê xe
+ALTER TABLE booking_motorbikes ADD COLUMN IF NOT EXISTS is_custom_price BOOLEAN DEFAULT FALSE;
+
+
+-- ============================================
+-- BƯỚC 2: KIỂM TRA VÀ SỬA DỮ LIỆU SAI (TÙY CHỌN)
+-- ============================================
+
+-- Kiểm tra booking có total_amount = 0 hoặc âm
+-- SELECT id, guest_name, room_price, total_amount 
+-- FROM bookings 
+-- WHERE total_amount <= 0 OR room_price <= 0;
+
+-- Cập nhật lại total_amount nếu cần (recalculate)
+-- Total = room_price + SUM(motorbike_total) + SUM(surcharges)
+UPDATE bookings b
+SET total_amount = (
+  b.room_price + 
+  COALESCE((SELECT SUM(total_amount) FROM booking_motorbikes WHERE booking_id = b.id), 0) +
+  COALESCE((SELECT SUM(amount) FROM surcharges WHERE booking_id = b.id), 0)
+)
+WHERE b.total_amount != (
+  b.room_price + 
+  COALESCE((SELECT SUM(total_amount) FROM booking_motorbikes WHERE booking_id = b.id), 0) +
+  COALESCE((SELECT SUM(amount) FROM surcharges WHERE booking_id = b.id), 0)
+);
+
+-- Cập nhật lại total_amount cho xe máy (price_per_day * số ngày)
+UPDATE booking_motorbikes
+SET total_amount = price_per_day * GREATEST(1, end_date - start_date)
+WHERE total_amount != price_per_day * GREATEST(1, end_date - start_date);
+
+
+-- ============================================
+-- BƯỚC 3: XÓA BẢNG KHÔNG CÒN SỬ DỤNG (TÙY CHỌN)
+-- ============================================
+
+-- Lưu ý: Chỉ chạy nếu bạn chắc chắn không cần dữ liệu ngày lễ nữa!
+-- Có thể giữ lại để tham khảo trong tương lai
+
+-- DROP TABLE IF EXISTS holidays;
+-- DROP TABLE IF EXISTS motorbike_holidays;
+
+-- Xóa cột holiday_price_per_day trong motorbikes (không còn dùng)
+-- ALTER TABLE motorbikes DROP COLUMN IF EXISTS holiday_price_per_day;
+
+
+=============================================================
+BƯỚC 4: TẠO BẢNG PRICE_PRESETS (QUẢN LÝ GIÁ TÙY CHỌN)
+=============================================================
+
+-- Bảng lưu danh sách các mức giá preset cho phòng và xe máy
+-- ĐẢM BẢO CHARACTER SET UTF8MB4 ĐỂ HỖ TRỢ TIẾNG VIỆT
+CREATE TABLE IF NOT EXISTS price_presets (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  name VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  type ENUM('room', 'motorbike') NOT NULL,
+  price DECIMAL(15,2) NOT NULL DEFAULT 0,
+  is_default TINYINT(1) NOT NULL DEFAULT 0,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- Trigger tạo UUID tự động (MySQL không hỗ trợ IF NOT EXISTS cho trigger)
+-- Nếu trigger đã tồn tại, bỏ qua lệnh này
+DROP TRIGGER IF EXISTS before_insert_price_presets;
+DELIMITER //
+CREATE TRIGGER before_insert_price_presets
+BEFORE INSERT ON price_presets
+FOR EACH ROW
+BEGIN
+  IF NEW.id IS NULL OR NEW.id = '' THEN
+    SET NEW.id = UUID();
+  END IF;
+END//
+DELIMITER ;
+
+-- Thêm dữ liệu mẫu (sử dụng ASCII nếu có lỗi encoding)
+INSERT INTO price_presets (id, name, type, price, is_default, sort_order) VALUES
+  (UUID(), 'Gia thuong', 'room', 300000, 1, 1),
+  (UUID(), 'Gia cuoi tuan', 'room', 400000, 0, 2),
+  (UUID(), 'Gia khuyen mai', 'room', 250000, 0, 3),
+  (UUID(), 'Gia thuong', 'motorbike', 150000, 1, 1),
+  (UUID(), 'Gia cuoi tuan', 'motorbike', 200000, 0, 2);
+
+
+=============================================================
+SQL ĐẦY ĐỦ ĐỂ COPY & PASTE (MYSQL COMPATIBLE)
+=============================================================
+
+-- ========== CHẠY TỪNG LỆNH MỘT ==========
+
+-- 1. Thêm cột is_custom_price (bỏ qua nếu đã có)
+-- MySQL cũ không hỗ trợ IF NOT EXISTS cho ADD COLUMN
+-- Chạy và bỏ qua lỗi "Duplicate column name" nếu có
+ALTER TABLE bookings ADD COLUMN is_custom_price TINYINT(1) DEFAULT 0;
+ALTER TABLE booking_motorbikes ADD COLUMN is_custom_price TINYINT(1) DEFAULT 0;
+
+-- 2. Tạo bảng price_presets
+CREATE TABLE IF NOT EXISTS price_presets (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  name VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  type ENUM('room', 'motorbike') NOT NULL,
+  price DECIMAL(15,2) NOT NULL DEFAULT 0,
+  is_default TINYINT(1) NOT NULL DEFAULT 0,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- 3. Tạo trigger (chạy cả khối này)
+DROP TRIGGER IF EXISTS before_insert_price_presets;
+DELIMITER //
+CREATE TRIGGER before_insert_price_presets
+BEFORE INSERT ON price_presets
+FOR EACH ROW
+BEGIN
+  IF NEW.id IS NULL OR NEW.id = '' THEN
+    SET NEW.id = UUID();
+  END IF;
+END//
+DELIMITER ;
+
+-- 4. Thêm dữ liệu mẫu (dùng ASCII tránh lỗi encoding)
+INSERT INTO price_presets (id, name, type, price, is_default, sort_order) VALUES
+  (UUID(), 'Gia thuong', 'room', 300000, 1, 1),
+  (UUID(), 'Gia cuoi tuan', 'room', 400000, 0, 2),
+  (UUID(), 'Gia khuyen mai', 'room', 250000, 0, 3),
+  (UUID(), 'Gia thuong', 'motorbike', 150000, 1, 1),
+  (UUID(), 'Gia cuoi tuan', 'motorbike', 200000, 0, 2);
+
+
+=============================================================
+LƯU Ý QUAN TRỌNG
+=============================================================
+
+1. File này dành cho Supabase Cloud (PostgreSQL syntax)
+2. Sử dụng Cloud View > Run SQL để chạy các lệnh
+3. Các bảng holidays, motorbike_holidays và cột holiday_price_per_day 
+   có thể giữ lại hoặc xóa tùy ý - code frontend đã không sử dụng nữa
+4. Cột is_custom_price dùng để đánh dấu booking/thuê xe có dùng giá tùy chọn
+
+
+=============================================================
+BƯỚC: THÊM CỘT booking_id VÀO external_bookings (iCal auto-create)
+=============================================================
+
+-- Thêm cột booking_id để liên kết external_booking với booking thực
+ALTER TABLE external_bookings ADD COLUMN booking_id CHAR(36) NULL;
+ALTER TABLE external_bookings ADD INDEX idx_ext_bookings_booking (booking_id);
+ALTER TABLE external_bookings ADD CONSTRAINT fk_ext_bookings_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE SET NULL;
+
+-- Tạo booking cho các external_bookings đã có sẵn (chưa có booking_id)
+-- Chạy query này sau khi thêm cột:
+-- INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date, check_in_time, check_out_time, status, room_price, deposit, total_amount, notes)
+-- SELECT UUID(), eb.room_id, COALESCE(eb.summary, eb.source_name, 'OTA'), 'OTA', eb.check_in_date, eb.check_out_date, '14:00', '11:00', 'pending', 0, 0, 0, CONCAT('[OTA] ', COALESCE(eb.source_name, 'Unknown'))
+-- FROM external_bookings eb WHERE eb.booking_id IS NULL;
+
+
+=============================================================
+CẬP NHẬT LẦN CUỐI: 2026-03-06
+=============================================================
+
+
+=============================================================
+2026-07-23: Thêm index tối ưu conflict check & iCal export
+=============================================================
+-- Tăng tốc truy vấn checkRoomConflictInTx và exportRoomCalendar
+
+ALTER TABLE bookings
+  ADD INDEX idx_bookings_room_status_dates (room_id, status, check_in_date, check_out_date);
+
+ALTER TABLE booking_rooms
+  ADD INDEX idx_booking_rooms_room (room_id);
+
+ALTER TABLE external_bookings
+  ADD INDEX idx_ext_bookings_room_dates (room_id, check_in_date, check_out_date);
+
+-- Sau khi chạy xong, cập nhật lại thống kê:
+ANALYZE TABLE bookings, booking_rooms, external_bookings;
+
+-- ============================================
+-- Migration: Thêm cột force_create_booking cho ical_sources
+-- (Fix lỗi ER_BAD_FIELD_ERROR khi thêm iCal source mới)
+-- ============================================
+ALTER TABLE ical_sources
+  ADD COLUMN force_create_booking TINYINT(1) NOT NULL DEFAULT 0 AFTER ical_url;
+
+-- ============================================
+-- Migration: Index tối ưu cho booking_motorbikes
+-- (Tăng tốc getStats, getMotorbikeDemand, availability check xe máy)
+-- ============================================
+ALTER TABLE booking_motorbikes
+  ADD INDEX idx_bm_motorbike_dates (motorbike_id, start_date, end_date),
+  ADD INDEX idx_bm_booking (booking_id),
+  ADD INDEX idx_bm_dates (start_date, end_date);
+
+ANALYZE TABLE booking_motorbikes;
+
+-- ============================================
+-- Migration 2026-07-23b: Room locked + combo booking link
+-- Cho phép đánh dấu "phòng yêu cầu" (không cho phép đổi tự động)
+-- và liên kết 2 booking đổi phòng giữa kỳ (combo)
+-- ============================================
+ALTER TABLE bookings
+  ADD COLUMN room_locked TINYINT(1) NOT NULL DEFAULT 0 AFTER status,
+  ADD COLUMN linked_booking_id CHAR(36) NULL AFTER room_locked,
+  ADD INDEX idx_bookings_linked (linked_booking_id);
+
+
+
+=============================================================
+MIGRATION: audit_logs (nhật ký thao tác nhân viên)
+=============================================================
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id CHAR(36) NULL,
+  user_name VARCHAR(255) NULL,
+  method VARCHAR(10) NOT NULL,
+  path VARCHAR(500) NOT NULL,
+  entity VARCHAR(100) NULL,
+  entity_id CHAR(36) NULL,
+  status_code SMALLINT UNSIGNED NULL,
+  body MEDIUMTEXT NULL,
+  ip VARCHAR(64) NULL,
+  duration_ms INT UNSIGNED NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_audit_created (created_at),
+  INDEX idx_audit_user (user_id),
+  INDEX idx_audit_entity (entity, entity_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- (tùy chọn) dọn log cũ hơn 90 ngày:
+-- DELETE FROM audit_logs WHERE created_at < DATE_SUB(NOW(), INTERVAL 90 DAY);
+
+-- 2026-07-23: Bảo vệ booking đã chỉnh sửa thủ công khỏi bị OTA sync ghi đè
+ALTER TABLE bookings ADD COLUMN manual_edited TINYINT(1) NOT NULL DEFAULT 0;

@@ -1,0 +1,591 @@
+const crypto = require('crypto');
+const { v4: uuidv4 } = require('uuid');
+const { query } = require('../config/database');
+const { triggerCalendarBackup } = require('./googleSheets.controller');
+const { getHolidayLockRanges, addDays } = require('../utils/vietnamHolidays');
+
+// ============ Export token (HMAC of roomId with JWT_SECRET) ============
+// Prevents unauthenticated PII leak: only holders of a valid token can pull the feed.
+function getExportSecret() {
+  return process.env.JWT_SECRET || process.env.ICAL_EXPORT_SECRET || 'dev-only-insecure-secret-change-me';
+}
+function computeExportToken(roomId) {
+  return crypto.createHmac('sha256', getExportSecret()).update(`ical:${roomId}`).digest('hex').slice(0, 32);
+}
+function verifyExportToken(roomId, token) {
+  if (!token || typeof token !== 'string') return false;
+  const expected = computeExportToken(roomId);
+  try {
+    const a = Buffer.from(expected, 'hex');
+    const b = Buffer.from(token, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch { return false; }
+}
+
+async function getExportToken(req, res) {
+  const { roomId } = req.params;
+  const rooms = await query('SELECT id FROM rooms WHERE id = ?', [roomId]);
+  if (!rooms.length) return res.status(404).json({ error: 'Không tìm thấy phòng' });
+  res.json({ token: computeExportToken(roomId) });
+}
+
+// Số ngày khóa trước & sau mỗi ngày lễ khi xuất iCal cho OTA
+const HOLIDAY_LOCK_BUFFER_DAYS = 5;
+
+// ============ Timezone & Date Helpers ============
+
+// Get current date in Vietnam timezone (UTC+7) as YYYY-MM-DD
+function getVietnamToday() {
+  const now = new Date();
+  const vnTime = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return `${vnTime.getUTCFullYear()}-${String(vnTime.getUTCMonth() + 1).padStart(2, '0')}-${String(vnTime.getUTCDate()).padStart(2, '0')}`;
+}
+
+function formatDateToIcal(dateStr) {
+  // Convert YYYY-MM-DD to YYYYMMDD
+  return dateStr.replace(/-/g, '');
+}
+
+function formatDateString(date) {
+  if (!date) return null;
+  if (typeof date === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}/.test(date)) return date.substring(0, 10);
+    return date;
+  }
+  const d = new Date(date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function generateIcalFeed(roomNumber, bookings) {
+  const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  let ical = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//ThanhNha House//Hotel Management//VI',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:Phòng ${roomNumber}`,
+  ];
+
+  for (const b of bookings) {
+    const checkIn = formatDateToIcal(formatDateString(b.check_in_date));
+    const checkOut = formatDateToIcal(formatDateString(b.check_out_date));
+    // Không lộ tên khách ra feed công khai — dùng label chung. Giữ nguyên nhãn khóa lễ.
+    const isBlock = typeof b.guest_name === 'string' && b.guest_name.startsWith('🔒');
+    const summary = isBlock ? b.guest_name : 'Đã đặt';
+    ical.push(
+      'BEGIN:VEVENT',
+      `DTSTART;VALUE=DATE:${checkIn}`,
+      `DTEND;VALUE=DATE:${checkOut}`,
+      `DTSTAMP:${now}`,
+      `UID:${b.id}@thanhnhahouse`,
+      `SUMMARY:${summary}`,
+      `DESCRIPTION:Booking ${b.id}`,
+      'STATUS:CONFIRMED',
+      'END:VEVENT'
+    );
+  }
+
+  ical.push('END:VCALENDAR');
+  return ical.join('\r\n');
+}
+
+// Convert iCal date/datetime string to YYYY-MM-DD in Vietnam timezone (UTC+7)
+function icalDateToLocal(rawDate) {
+  if (!rawDate) return null;
+  // Pure date format: 20260306 → use as-is (already a calendar date, no timezone)
+  if (/^\d{8}$/.test(rawDate)) {
+    return `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`;
+  }
+  // DateTime with Z (UTC): 20260305T170000Z → convert to Vietnam time (UTC+7)
+  const dtMatchZ = rawDate.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+  if (dtMatchZ) {
+    const utc = new Date(Date.UTC(
+      parseInt(dtMatchZ[1]), parseInt(dtMatchZ[2]) - 1, parseInt(dtMatchZ[3]),
+      parseInt(dtMatchZ[4]), parseInt(dtMatchZ[5]), parseInt(dtMatchZ[6])
+    ));
+    // Convert to Vietnam timezone (UTC+7)
+    const vnTime = new Date(utc.getTime() + 7 * 60 * 60 * 1000);
+    return `${vnTime.getUTCFullYear()}-${String(vnTime.getUTCMonth() + 1).padStart(2, '0')}-${String(vnTime.getUTCDate()).padStart(2, '0')}`;
+  }
+  // DateTime without Z (local time, assume already Vietnam time): 20260306T140000
+  const dtMatchLocal = rawDate.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/);
+  if (dtMatchLocal) {
+    return `${dtMatchLocal[1]}-${dtMatchLocal[2]}-${dtMatchLocal[3]}`;
+  }
+  // Fallback: try to extract 8 digits
+  const fallback = rawDate.match(/(\d{8})/);
+  if (fallback) {
+    const d = fallback[1];
+    return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+  }
+  return null;
+}
+
+function parseIcalEvents(icalText) {
+  const events = [];
+  const blocks = icalText.split('BEGIN:VEVENT');
+
+  for (let i = 1; i < blocks.length; i++) {
+    const block = blocks[i].split('END:VEVENT')[0];
+    const event = {};
+
+    // Extract UID
+    const uidMatch = block.match(/UID:(.+)/);
+    if (uidMatch) event.uid = uidMatch[1].trim();
+
+    // Extract SUMMARY
+    const summaryMatch = block.match(/SUMMARY:(.+)/);
+    if (summaryMatch) event.summary = summaryMatch[1].trim();
+
+    // Extract DESCRIPTION (may be multi-line with folding)
+    const descMatch = block.match(/DESCRIPTION:([\s\S]*?)(?=\r?\n[A-Z])/);
+    if (descMatch) {
+      // Unfold continuation lines (lines starting with space/tab)
+      const desc = descMatch[1].replace(/\r?\n[ \t]/g, '').trim();
+      event.description = desc;
+
+      // Extract phone last 4 digits from Airbnb format
+      const phoneMatch = desc.match(/Phone Number.*?(\d{4})/i);
+      if (phoneMatch) event.phoneLast4 = phoneMatch[1];
+    }
+
+    // Extract DTSTART - support VALUE=DATE, datetime with Z, datetime with TZID
+    const startLine = block.match(/DTSTART[^\r\n]*/);
+    if (startLine) {
+      const startVal = startLine[0].match(/:(\d{8}(?:T\d{6}Z?)?)/);
+      if (startVal) event.checkIn = icalDateToLocal(startVal[1]);
+    }
+
+    // Extract DTEND
+    const endLine = block.match(/DTEND[^\r\n]*/);
+    if (endLine) {
+      const endVal = endLine[0].match(/:(\d{8}(?:T\d{6}Z?)?)/);
+      if (endVal) event.checkOut = icalDateToLocal(endVal[1]);
+    }
+
+    if (event.uid && event.checkIn && event.checkOut) {
+      events.push(event);
+    }
+  }
+
+  return events;
+}
+
+// ============ Export: Public iCal feed for a room ============
+
+async function exportRoomCalendar(req, res) {
+  try {
+    const { roomId } = req.params;
+    const token = (req.query && req.query.token) || '';
+    if (!verifyExportToken(roomId, String(token))) {
+      return res.status(401).send('Unauthorized: token required');
+    }
+
+
+    // Get room info
+    const rooms = await query('SELECT room_number FROM rooms WHERE id = ?', [roomId]);
+    if (rooms.length === 0) {
+      return res.status(404).send('Room not found');
+    }
+
+    // Get active bookings for this room (only future/current - check_out >= today)
+    const bookings = await query(
+      `SELECT DISTINCT b.id, b.guest_name, b.check_in_date, b.check_out_date
+       FROM bookings b
+       WHERE b.room_id = ? AND b.status NOT IN ('cancelled', 'checked_out') AND b.check_out_date >= CURDATE()
+       UNION
+       SELECT DISTINCT b.id, b.guest_name, b.check_in_date, b.check_out_date
+       FROM booking_rooms br
+       INNER JOIN bookings b ON br.booking_id = b.id
+       WHERE br.room_id = ? AND b.status NOT IN ('cancelled', 'checked_out') AND b.check_out_date >= CURDATE()
+       ORDER BY check_in_date ASC`,
+      [roomId, roomId]
+    );
+
+    // Also include external bookings (only future/current)
+    const extBookings = await query(
+      `SELECT id, summary as guest_name, check_in_date, check_out_date
+       FROM external_bookings WHERE room_id = ? AND check_out_date >= CURDATE() ORDER BY check_in_date ASC`,
+      [roomId]
+    );
+
+    const allBookings = [...bookings, ...extBookings];
+
+    // Thêm các khối khóa ngày lễ Việt Nam (± N ngày) để chặn OTA
+    // - Danh sách lễ cố định trong utils/vietnamHolidays.js
+    // - Kết hợp thêm các mốc lễ do admin tự thêm trong bảng `holidays`
+    const today = getVietnamToday();
+    const holidayRanges = await getHolidayLockRanges(HOLIDAY_LOCK_BUFFER_DAYS);
+
+    try {
+      const customHolidays = await query(
+        'SELECT name, start_date, end_date FROM holidays WHERE end_date >= CURDATE()'
+      );
+      for (const h of customHolidays) {
+        holidayRanges.push({
+          name: h.name || 'Ngày lễ',
+          start: addDays(formatDateString(h.start_date), -HOLIDAY_LOCK_BUFFER_DAYS),
+          end: addDays(formatDateString(h.end_date), HOLIDAY_LOCK_BUFFER_DAYS),
+        });
+      }
+    } catch (e) {
+      // Nếu bảng holidays không tồn tại thì bỏ qua
+    }
+
+    const holidayBlocks = holidayRanges
+      .filter(r => r.end >= today)
+      .map((r, idx) => ({
+        id: `holiday-${roomId}-${idx}-${r.start}`,
+        guest_name: `🔒 Khóa lễ: ${r.name}`,
+        check_in_date: r.start,
+        // DTEND trong iCal là exclusive nên +1 ngày để bao trọn ngày cuối
+        check_out_date: addDays(r.end, 1),
+      }));
+
+    const ical = generateIcalFeed(rooms[0].room_number, [...allBookings, ...holidayBlocks]);
+
+    res.set({
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Disposition': `attachment; filename="room-${rooms[0].room_number}.ics"`,
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+    });
+    res.send(ical);
+  } catch (error) {
+    console.error('Export iCal error:', error);
+    res.status(500).send('Error generating calendar');
+  }
+}
+
+// ============ iCal Sources CRUD ============
+
+async function getSources(req, res) {
+  try {
+    const { roomId } = req.query;
+    let sql = `SELECT s.*, r.room_number FROM ical_sources s
+               LEFT JOIN rooms r ON s.room_id = r.id`;
+    const params = [];
+
+    if (roomId) {
+      sql += ' WHERE s.room_id = ?';
+      params.push(roomId);
+    }
+    sql += ' ORDER BY r.room_number ASC, s.source_name ASC';
+
+    const sources = await query(sql, params);
+    res.json(sources);
+  } catch (error) {
+    console.error('Get iCal sources error:', error);
+    res.status(500).json({ error: 'Lỗi lấy danh sách nguồn iCal' });
+  }
+}
+
+async function createSource(req, res) {
+  try {
+    const { roomId, sourceName, icalUrl, forceCreateBooking } = req.body;
+    const id = uuidv4();
+    const force = forceCreateBooking ? 1 : 0;
+
+    await query(
+      'INSERT INTO ical_sources (id, room_id, source_name, ical_url, force_create_booking) VALUES (?, ?, ?, ?, ?)',
+      [id, roomId, sourceName, icalUrl, force]
+    );
+
+    res.status(201).json({ id, room_id: roomId, source_name: sourceName, ical_url: icalUrl, force_create_booking: force });
+  } catch (error) {
+    console.error('Create iCal source error:', error);
+    res.status(500).json({ error: 'Lỗi tạo nguồn iCal' });
+  }
+}
+
+async function deleteSource(req, res) {
+  try {
+    const { id } = req.params;
+
+    // Cancel linked bookings
+    const extBookings = await query('SELECT booking_id FROM external_bookings WHERE ical_source_id = ? AND booking_id IS NOT NULL', [id]);
+    for (const eb of extBookings) {
+      await query("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [eb.booking_id]);
+    }
+
+    await query('DELETE FROM external_bookings WHERE ical_source_id = ?', [id]);
+    const result = await query('DELETE FROM ical_sources WHERE id = ?', [id]);
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Không tìm thấy nguồn iCal' });
+    }
+
+    res.json({ message: 'Xóa thành công' });
+  } catch (error) {
+    console.error('Delete iCal source error:', error);
+    res.status(500).json({ error: 'Lỗi xóa nguồn iCal' });
+  }
+}
+
+// ============ Core sync logic (shared by syncAll and syncOne) ============
+
+async function syncSource(source) {
+  const response = await fetch(source.ical_url, {
+    headers: { 'User-Agent': 'ThanhNhaHouse/1.0' },
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  const icalText = await response.text();
+  const events = parseIcalEvents(icalText);
+  const today = getVietnamToday();
+
+  // Generic summaries that are NOT real guest names
+  const genericSummaries = ['reserved', 'not available', 'closed', 'blocked', 'airbnb', 'booking.com', 'agoda', 'đã đặt', 'unavailable'];
+
+  // Event types that should block calendar only, NOT create internal booking
+  const nonBookableKeywords = ['not available', 'unavailable', 'closed', 'blocked'];
+
+  // Resolve guest name: use summary if it's a real name, otherwise use source_name
+  function resolveGuestName(summary) {
+    if (!summary) return source.source_name;
+    const norm = summary.toLowerCase().trim();
+    if (genericSummaries.some((g) => norm.includes(g))) return source.source_name;
+    return summary;
+  }
+
+
+  // Auto-force create booking for Booking.com (SUMMARY thường là "CLOSED - Not available")
+  const sourceNameLower = (source.source_name || '').toLowerCase();
+  const isBookingCom = sourceNameLower.includes('booking');
+  const forceCreate = Number(source.force_create_booking) === 1 || isBookingCom;
+
+  function shouldCreateBooking(summary) {
+    if (forceCreate) return true;
+    const normalized = (summary || '').toLowerCase().trim();
+    if (!normalized) return true;
+    return !nonBookableKeywords.some((k) => normalized.includes(k));
+  }
+
+  // Collect valid UIDs from the feed
+  const feedUids = new Set();
+  let imported = 0;
+
+  for (const event of events) {
+    if (event.checkOut < today) continue;
+    feedUids.add(event.uid);
+    const canCreateBooking = shouldCreateBooking(event.summary);
+
+
+    // Check if this external booking already exists
+    const existing = await query(
+      'SELECT id, booking_id, check_in_date, check_out_date, summary FROM external_bookings WHERE ical_uid = ? AND room_id = ?',
+      [event.uid, source.room_id]
+    );
+
+    if (existing.length > 0) {
+      const existingExt = existing[0];
+
+      // Update dates/summary
+      await query(
+        `UPDATE external_bookings SET summary = ?, check_in_date = ?, check_out_date = ?, source_name = ?, ical_source_id = ?, updated_at = NOW() WHERE id = ?`,
+        [event.summary || null, event.checkIn, event.checkOut, source.source_name, source.id, existingExt.id]
+      );
+
+      // If event is non-bookable, ensure linked booking is removed/cancelled
+      if (!canCreateBooking) {
+        if (existingExt.booking_id) {
+          await query("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [existingExt.booking_id]);
+          await query('UPDATE external_bookings SET booking_id = NULL WHERE id = ?', [existingExt.id]);
+        }
+      } else if (!existingExt.booking_id) {
+        // Backfill case: external booking existed but chưa có booking_id
+        const bookingId = uuidv4();
+        await query(
+          `INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date, check_in_time, check_out_time, status, room_price, deposit, total_amount, notes)
+           VALUES (?, ?, ?, ?, ?, ?, '14:00', '11:00', 'pending', 0, 0, 0, ?)`,
+          [bookingId, source.room_id, resolveGuestName(event.summary), event.phoneLast4 || 'OTA', event.checkIn, event.checkOut, `[OTA] ${source.source_name}`]
+        );
+        await query('UPDATE external_bookings SET booking_id = ? WHERE id = ?', [bookingId, existingExt.id]);
+      } else {
+        // Check nếu nhân viên đã chỉnh sửa thủ công -> KHÔNG ghi đè
+        const linked = await query(
+          'SELECT manual_edited FROM bookings WHERE id = ? AND status != ?',
+          [existingExt.booking_id, 'cancelled']
+        );
+        if (linked.length > 0 && Number(linked[0].manual_edited) === 1) {
+          // Chỉ đồng bộ ngày (nếu OTA đổi lịch); giữ nguyên tên khách, SĐT, giá, ghi chú
+          await query(
+            `UPDATE bookings SET check_in_date = ?, check_out_date = ?, updated_at = NOW() WHERE id = ? AND status != 'cancelled'`,
+            [event.checkIn, event.checkOut, existingExt.booking_id]
+          );
+        } else if (linked.length > 0) {
+          await query(
+            `UPDATE bookings SET check_in_date = ?, check_out_date = ?, guest_name = ?, guest_phone = ?, updated_at = NOW() WHERE id = ? AND status != 'cancelled'`,
+            [event.checkIn, event.checkOut, resolveGuestName(event.summary), event.phoneLast4 || 'OTA', existingExt.booking_id]
+          );
+        }
+      }
+    } else {
+      // New event: always save external_booking for room blocking
+      const extId = uuidv4();
+      let bookingId = null;
+
+      // Create internal booking only for bookable events
+      if (canCreateBooking) {
+        bookingId = uuidv4();
+        await query(
+          `INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date, check_in_time, check_out_time, status, room_price, deposit, total_amount, notes)
+           VALUES (?, ?, ?, ?, ?, ?, '14:00', '11:00', 'pending', 0, 0, 0, ?)`,
+          [bookingId, source.room_id, resolveGuestName(event.summary), event.phoneLast4 || 'OTA', event.checkIn, event.checkOut, `[OTA] ${source.source_name}`]
+        );
+      }
+
+      await query(
+        `INSERT INTO external_bookings (id, room_id, ical_source_id, ical_uid, summary, check_in_date, check_out_date, source_name, booking_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [extId, source.room_id, source.id, event.uid, event.summary || null, event.checkIn, event.checkOut, source.source_name, bookingId]
+      );
+    }
+    imported++;
+  }
+
+  // Remove external_bookings (and cancel linked bookings) for events no longer in the feed
+  const allExisting = await query('SELECT id, ical_uid, booking_id FROM external_bookings WHERE ical_source_id = ?', [source.id]);
+  for (const eb of allExisting) {
+    if (!feedUids.has(eb.ical_uid)) {
+      if (eb.booking_id) {
+        await query("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [eb.booking_id]);
+      }
+      await query('DELETE FROM external_bookings WHERE id = ?', [eb.id]);
+    }
+  }
+
+  // Update last synced
+  await query('UPDATE ical_sources SET last_synced_at = NOW() WHERE id = ?', [source.id]);
+
+  return { imported, totalEvents: events.length };
+}
+
+// ============ Sync: Fetch and import iCal feeds ============
+
+async function syncAll(req, res) {
+  try {
+    const sources = await query('SELECT * FROM ical_sources');
+    const results = [];
+
+    for (const source of sources) {
+      try {
+        const result = await syncSource(source);
+        results.push({ sourceId: source.id, sourceName: source.source_name, roomId: source.room_id, success: true, ...result });
+      } catch (err) {
+        results.push({ sourceId: source.id, sourceName: source.source_name, success: false, error: err.message });
+      }
+    }
+
+    res.json({ synced: results.length, results });
+    triggerCalendarBackup();
+  } catch (error) {
+    console.error('Sync iCal error:', error);
+    res.status(500).json({ error: 'Lỗi đồng bộ iCal' });
+  }
+}
+
+// Sync a single source
+async function syncOne(req, res) {
+  try {
+    const { id } = req.params;
+    const sources = await query('SELECT * FROM ical_sources WHERE id = ?', [id]);
+    if (sources.length === 0) {
+      return res.status(404).json({ error: 'Không tìm thấy nguồn iCal' });
+    }
+
+    const result = await syncSource(sources[0]);
+    res.json({ success: true, ...result });
+    triggerCalendarBackup();
+  } catch (error) {
+    console.error('Sync single iCal error:', error);
+    res.status(500).json({ error: 'Lỗi đồng bộ iCal' });
+  }
+}
+
+// Get external bookings
+async function getExternalBookings(req, res) {
+  try {
+    const { roomId } = req.query;
+    let sql = `SELECT eb.*, r.room_number FROM external_bookings eb
+               LEFT JOIN rooms r ON eb.room_id = r.id`;
+    const params = [];
+
+    if (roomId) {
+      sql += ' WHERE eb.room_id = ?';
+      params.push(roomId);
+    }
+    sql += ' ORDER BY eb.check_in_date ASC';
+
+    const bookings = await query(sql, params);
+    res.json(bookings);
+  } catch (error) {
+    console.error('Get external bookings error:', error);
+    res.status(500).json({ error: 'Lỗi lấy booking ngoài' });
+  }
+}
+
+// Attach (or create) an internal booking to an external OTA block so staff can
+// edit guest info, price, notes, etc. Returns { bookingId } to redirect UI.
+async function attachBookingToExternal(req, res) {
+  try {
+    const { id } = req.params;
+    const rows = await query(
+      `SELECT eb.*, r.room_number FROM external_bookings eb
+       LEFT JOIN rooms r ON eb.room_id = r.id WHERE eb.id = ?`,
+      [id]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'Không tìm thấy block OTA' });
+    const ext = rows[0];
+
+    if (ext.booking_id) {
+      // Ensure the linked booking still exists (and isn't cancelled by past sync)
+      const existing = await query('SELECT id, status FROM bookings WHERE id = ?', [ext.booking_id]);
+      if (existing.length > 0) {
+        if (existing[0].status === 'cancelled') {
+          await query("UPDATE bookings SET status = 'pending', updated_at = NOW() WHERE id = ?", [ext.booking_id]);
+        }
+        return res.json({ bookingId: ext.booking_id });
+      }
+    }
+
+    // Derive guest name from summary
+    const summary = (ext.summary || '').trim();
+    let guestName = summary || `Khách ${ext.source_name || 'OTA'}`;
+    // Strip common OTA noise
+    guestName = guestName.replace(/^(CLOSED|Not available|Reserved|Blocked)\s*-?\s*/i, '').trim();
+    if (!guestName) guestName = `Khách ${ext.source_name || 'OTA'}`;
+
+    const bookingId = uuidv4();
+    await query(
+      `INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date,
+        check_in_time, check_out_time, status, room_price, deposit, total_amount, notes, room_locked)
+       VALUES (?, ?, ?, ?, ?, ?, '14:00', '11:00', 'pending', 0, 0, 0, ?, 1)`,
+      [bookingId, ext.room_id, guestName, 'OTA', ext.check_in_date, ext.check_out_date,
+       `[OTA] ${ext.source_name || 'OTA'} - Block đã chuyển thành booking để chỉnh sửa`]
+    );
+    await query('UPDATE external_bookings SET booking_id = ? WHERE id = ?', [bookingId, ext.id]);
+
+    res.json({ bookingId });
+  } catch (error) {
+    console.error('Attach booking to external error:', error);
+    res.status(500).json({ error: 'Lỗi chuyển block OTA thành booking' });
+  }
+}
+
+module.exports = {
+  exportRoomCalendar,
+  getExportToken,
+  getSources,
+  createSource,
+  deleteSource,
+  syncAll,
+  syncOne,
+  syncSource,
+  getExternalBookings,
+  attachBookingToExternal,
+};

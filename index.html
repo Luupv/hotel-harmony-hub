@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    
+    <title>Quản lý Khách sạn</title>
+    <meta name="description" content="Hệ thống quản lý khách sạn và cho thuê xe máy" />
+    <meta name="author" content="Hotel Management" />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#0f1b3d" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Hotel" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="/pwa-192x192.png" />
+
+    <!-- OG Meta -->
+    <meta property="og:title" content="Quản lý Khách sạn" />
+    <meta property="og:description" content="Hệ thống quản lý khách sạn và cho thuê xe máy" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/pwa-512x512.png" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="/pwa-512x512.png" />
+  </head>
+
+  <body>
+    <div id="root">
+      <!-- PWA Loading Splash - shown before JS loads -->
+      <div id="pwa-splash" style="
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, #0f1b3d 0%, #1e3a5f 60%, #3b6fa0 100%);
+        color: white;
+        font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+        z-index: 9999;
+      ">
+        <div style="
+          width: 64px;
+          height: 64px;
+          background: white;
+          border-radius: 18px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          margin-bottom: 20px;
+          box-shadow: 0 20px 40px rgba(0,0,0,0.28);
+        ">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#0f1b3d" stroke-width="2">
+            <path d="M19 21V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5m-4 0h4"/>
+          </svg>
+        </div>
+        <div style="font-family: 'Sora', system-ui, sans-serif; font-size: 18px; font-weight: 700; margin-bottom: 6px; letter-spacing: -0.01em;">Quản lý Khách sạn</div>
+        <div style="font-size: 14px; opacity: 0.8;">Đang tải...</div>
+        <div style="
+          margin-top: 24px;
+          width: 120px;
+          height: 4px;
+          background: rgba(255,255,255,0.3);
+          border-radius: 2px;
+          overflow: hidden;
+        ">
+          <div id="pwa-progress" style="
+            width: 0%;
+            height: 100%;
+            background: white;
+            border-radius: 2px;
+            animation: pwa-loading 2s ease-in-out infinite;
+          "></div>
+        </div>
+      </div>
+      <style>
+        @keyframes pwa-loading {
+          0% { width: 0%; }
+          50% { width: 70%; }
+          100% { width: 100%; }
+        }
+      </style>
+    </div>
+    <script>
+      // Remove splash when React mounts
+      window.addEventListener('load', function() {
+        setTimeout(function() {
+          var splash = document.getElementById('pwa-splash');
+          if (splash) {
+            splash.style.opacity = '0';
+            splash.style.transition = 'opacity 0.3s';
+            setTimeout(function() { splash.remove(); }, 300);
+          }
+        }, 100);
+      });
+      // Fallback: remove after 10s if something stuck
+      setTimeout(function() {
+        var splash = document.getElementById('pwa-splash');
+        if (splash) splash.remove();
+      }, 10000);
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
