@@ -1,0 +1,189 @@
+/**
+ * Gợi ý phòng phù hợp với khoảng ngày booking.
+ * - Phòng đơn: 1 phòng trống suốt kỳ. Ưu tiên phòng tạo ít ngày trống nhất
+ *   (packing sát các booking đã có) để tránh phân mảnh lịch.
+ * - Tổ hợp 2 phòng: phòng A trống [checkIn..split), phòng B trống [split..checkOut).
+ *   Ưu tiên combo có ít ngày trống dư sau khi đặt (tối ưu lấp đầy).
+ */
+
+export interface SuggestRoom {
+  id: string;
+  room_number: string;
+  room_types?: { name: string; base_price: number } | null;
+  room_type?: { name: string; base_price: number } | null;
+}
+
+export interface SuggestBooking {
+  id: string;
+  room_id: string;
+  check_in_date: string;
+  check_out_date: string;
+  status: string;
+  additional_room_ids?: string[];
+}
+
+export interface RoomCombo {
+  roomA: SuggestRoom;
+  roomB: SuggestRoom;
+  splitDate: string;
+}
+
+export interface RankedSingle {
+  room: SuggestRoom;
+  gapDays: number; // tổng ngày trống liền kề bị "cô lập" nếu chọn phòng này
+}
+
+function addDaysStr(dateStr: string, days: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+function isBookingActive(b: SuggestBooking) {
+  return b.status !== 'cancelled' && b.status !== 'checked_out';
+}
+
+function roomBookings(roomId: string, bookings: SuggestBooking[]) {
+  return bookings.filter(
+    (b) =>
+      isBookingActive(b) &&
+      (b.room_id === roomId || (b.additional_room_ids || []).includes(roomId))
+  );
+}
+
+function roomAvailable(
+  roomId: string,
+  from: string,
+  to: string,
+  bookings: SuggestBooking[]
+): boolean {
+  if (from >= to) return false;
+  return !roomBookings(roomId, bookings).some(
+    (b) => from < b.check_out_date && to > b.check_in_date
+  );
+}
+
+/**
+ * Đếm số ngày trống bị "cô lập" (không thể lấp đầy dễ dàng) nếu đặt phòng này
+ * cho [from..to). Ta xét khoảng cách tới booking gần nhất trước và sau.
+ * Gap 0 = liền kề (tốt nhất), gap 1-2 ngày = khó lấp (điểm phạt cao),
+ * gap >= 5 ngày = coi như không ảnh hưởng.
+ */
+function computeIsolatedGap(
+  roomId: string,
+  from: string,
+  to: string,
+  bookings: SuggestBooking[]
+): number {
+  const rb = roomBookings(roomId, bookings)
+    .map((b) => ({ ci: b.check_in_date, co: b.check_out_date }))
+    .sort((a, b) => a.ci.localeCompare(b.ci));
+
+  let before = -Infinity as unknown as number;
+  let after = Infinity as unknown as number;
+  let bestBefore = 999;
+  let bestAfter = 999;
+
+  for (const b of rb) {
+    if (b.co <= from) {
+      // khoảng cách ngày giữa checkout cũ và checkin mới
+      const diff = daysBetween(b.co, from);
+      if (diff < bestBefore) bestBefore = diff;
+    }
+    if (b.ci >= to) {
+      const diff = daysBetween(to, b.ci);
+      if (diff < bestAfter) bestAfter = diff;
+    }
+  }
+  // Chỉ tính là "gap khó lấp" khi 1-3 ngày. Gap 0 = liền kề (thưởng).
+  const penalize = (g: number) => {
+    if (g === 0) return 0;
+    if (g >= 1 && g <= 3) return 4 - g; // 1 ngày = 3 điểm, 2 = 2, 3 = 1
+    return 0;
+  };
+  return penalize(bestBefore) + penalize(bestAfter);
+}
+
+function daysBetween(a: string, b: string): number {
+  const [y1, m1, d1] = a.split('-').map(Number);
+  const [y2, m2, d2] = b.split('-').map(Number);
+  const dt1 = new Date(y1, m1 - 1, d1);
+  const dt2 = new Date(y2, m2 - 1, d2);
+  return Math.round((dt2.getTime() - dt1.getTime()) / 86400000);
+}
+
+function enumerateSplitDates(checkIn: string, checkOut: string): string[] {
+  const out: string[] = [];
+  let cur = addDaysStr(checkIn, 1);
+  while (cur < checkOut) {
+    out.push(cur);
+    cur = addDaysStr(cur, 1);
+  }
+  return out;
+}
+
+export function computeRoomSuggestions(
+  rooms: SuggestRoom[],
+  bookings: SuggestBooking[],
+  checkIn: string,
+  checkOut: string,
+  opts: { excludeRoomIds?: string[]; maxCombos?: number } = {}
+): { singles: SuggestRoom[]; rankedSingles: RankedSingle[]; combos: RoomCombo[] } {
+  if (!checkIn || !checkOut || checkIn >= checkOut) {
+    return { singles: [], rankedSingles: [], combos: [] };
+  }
+  const exclude = new Set(opts.excludeRoomIds || []);
+  const candidates = rooms.filter((r) => !exclude.has(r.id));
+
+  const availableSingles = candidates.filter((r) =>
+    roomAvailable(r.id, checkIn, checkOut, bookings)
+  );
+
+  // Xếp hạng: gap thấp = tốt hơn (điểm phạt càng nhỏ càng tối ưu)
+  const rankedSingles: RankedSingle[] = availableSingles
+    .map((room) => ({
+      room,
+      gapDays: -computeIsolatedGap(room.id, checkIn, checkOut, bookings),
+      // gapDays âm nghĩa là "gap khó lấp" bị phạt — càng gần 0 hoặc dương càng tốt.
+    }))
+    .sort((a, b) => b.gapDays - a.gapDays);
+
+  if (availableSingles.length > 0) {
+    return {
+      singles: rankedSingles.map((r) => r.room),
+      rankedSingles,
+      combos: [],
+    };
+  }
+
+  const splits = enumerateSplitDates(checkIn, checkOut);
+  const scored: Array<{ combo: RoomCombo; score: number }> = [];
+  const seen = new Set<string>();
+  const maxCombos = opts.maxCombos ?? 6;
+  const mid = splits[Math.floor(splits.length / 2)] || checkIn;
+
+  for (const rA of candidates) {
+    for (const split of splits) {
+      if (!roomAvailable(rA.id, checkIn, split, bookings)) continue;
+      for (const rB of candidates) {
+        if (rB.id === rA.id) continue;
+        if (!roomAvailable(rB.id, split, checkOut, bookings)) continue;
+        const key = `${rA.id}|${rB.id}|${split}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // Điểm: gap của cả 2 phòng + độ lệch khỏi giữa kỳ
+        const gapA = computeIsolatedGap(rA.id, checkIn, split, bookings);
+        const gapB = computeIsolatedGap(rB.id, split, checkOut, bookings);
+        const midDiff = Math.abs(daysBetween(mid, split));
+        const score = gapA + gapB + midDiff * 0.5;
+        scored.push({ combo: { roomA: rA, roomB: rB, splitDate: split }, score });
+      }
+    }
+  }
+
+  scored.sort((a, b) => a.score - b.score);
+  return { singles: [], rankedSingles: [], combos: scored.slice(0, maxCombos).map((s) => s.combo) };
+}

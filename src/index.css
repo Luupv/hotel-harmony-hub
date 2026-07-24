@@ -1,0 +1,225 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Hotel Management System — Navy Trust design system
+   Typography: Sora (display) + Manrope (body)
+   All colors are HSL semantic tokens. Never hardcode Tailwind colors in components. */
+
+@layer base {
+  :root {
+    /* Surfaces */
+    --background: 213 30% 97%;
+    --foreground: 224 55% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 224 55% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 55% 12%;
+
+    --muted: 213 25% 94%;
+    --muted-foreground: 218 18% 42%;
+
+    /* Brand — Navy Trust */
+    --primary: 214 78% 38%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 210 92% 58%;
+
+    /* Secondary — soft navy chip surface */
+    --secondary: 213 40% 92%;
+    --secondary-foreground: 224 55% 18%;
+
+    /* Accent — sea teal for highlights */
+    --accent: 192 72% 42%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 78% 55%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 213 25% 88%;
+    --input: 213 25% 88%;
+    --ring: 214 78% 45%;
+
+    --radius: 0.875rem;
+
+    /* Status */
+    --success: 152 62% 38%;
+    --success-foreground: 0 0% 100%;
+    --warning: 36 92% 48%;
+    --warning-foreground: 224 55% 12%;
+    --info: 210 88% 52%;
+    --info-foreground: 0 0% 100%;
+
+    /* Sidebar — deep navy */
+    --sidebar-background: 224 60% 10%;
+    --sidebar-foreground: 213 27% 94%;
+    --sidebar-primary: 210 90% 60%;
+    --sidebar-primary-foreground: 224 60% 10%;
+    --sidebar-accent: 224 45% 18%;
+    --sidebar-accent-foreground: 213 27% 96%;
+    --sidebar-border: 224 40% 20%;
+    --sidebar-ring: 210 90% 60%;
+
+    /* Elevation & motion tokens */
+    --gradient-primary: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--primary-glow)) 100%);
+    --gradient-sidebar: linear-gradient(180deg, hsl(224 60% 10%) 0%, hsl(224 55% 8%) 100%);
+    --gradient-surface: linear-gradient(180deg, hsl(213 30% 99%) 0%, hsl(213 30% 96%) 100%);
+
+    --shadow-xs: 0 1px 2px hsl(224 55% 12% / 0.04);
+    --shadow-sm: 0 1px 3px hsl(224 55% 12% / 0.06), 0 1px 2px hsl(224 55% 12% / 0.04);
+    --shadow-md: 0 4px 10px -2px hsl(224 55% 12% / 0.08), 0 2px 4px hsl(224 55% 12% / 0.04);
+    --shadow-lg: 0 12px 28px -8px hsl(214 78% 38% / 0.18), 0 4px 10px -2px hsl(224 55% 12% / 0.06);
+    --shadow-glow: 0 0 0 4px hsl(var(--primary) / 0.12);
+
+    --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-base: 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .dark {
+    --background: 224 55% 7%;
+    --foreground: 213 30% 96%;
+
+    --card: 224 50% 10%;
+    --card-foreground: 213 30% 96%;
+
+    --popover: 224 50% 10%;
+    --popover-foreground: 213 30% 96%;
+
+    --muted: 224 40% 16%;
+    --muted-foreground: 213 20% 68%;
+
+    --primary: 210 90% 60%;
+    --primary-foreground: 224 55% 10%;
+    --primary-glow: 195 90% 62%;
+
+    --secondary: 224 40% 18%;
+    --secondary-foreground: 213 30% 96%;
+
+    --accent: 192 72% 50%;
+    --accent-foreground: 224 55% 10%;
+
+    --destructive: 0 72% 52%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 224 40% 20%;
+    --input: 224 40% 20%;
+    --ring: 210 90% 60%;
+
+    --success: 152 60% 44%;
+    --warning: 36 92% 55%;
+    --info: 210 88% 62%;
+
+    --sidebar-background: 224 60% 6%;
+    --sidebar-foreground: 213 30% 96%;
+    --sidebar-primary: 210 90% 62%;
+    --sidebar-primary-foreground: 224 60% 8%;
+    --sidebar-accent: 224 45% 14%;
+    --sidebar-accent-foreground: 213 30% 96%;
+    --sidebar-border: 224 40% 16%;
+    --sidebar-ring: 210 90% 62%;
+
+    --gradient-sidebar: linear-gradient(180deg, hsl(224 60% 6%) 0%, hsl(224 55% 4%) 100%);
+    --gradient-surface: linear-gradient(180deg, hsl(224 55% 8%) 0%, hsl(224 55% 6%) 100%);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display tracking-tight;
+    font-feature-settings: "ss01", "cv11";
+  }
+
+  /* Accessible focus visible for all interactive controls */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: calc(var(--radius) - 4px);
+  }
+
+  /* Selection */
+  ::selection {
+    background: hsl(var(--primary) / 0.2);
+    color: hsl(var(--foreground));
+  }
+}
+
+@layer components {
+  /* Reusable elevated surface */
+  .surface-elevated {
+    background: hsl(var(--card));
+    box-shadow: var(--shadow-md);
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+  }
+
+  /* Subtle grid background for hero/dashboard surfaces */
+  .bg-grid-soft {
+    background-image:
+      linear-gradient(hsl(var(--border) / 0.4) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--border) / 0.4) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+}
+
+/* Custom scrollbar — thin, brand-tinted */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.25);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.4);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Hide Lovable badge */
+#lovable-badge,
+a[href*="lovable.dev"][href*="badge"],
+a[href*="lovable.app"][target="_blank"][aria-label*="Lovable" i],
+[data-lovable-badge],
+.lovable-badge {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
