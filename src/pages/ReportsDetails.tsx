@@ -15,7 +15,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { formatCurrency } from '@/lib/constants';
-import { ArrowLeft, Download, BedDouble, Bike, Wallet, HandCoins } from 'lucide-react';
+import { ArrowLeft, Download, BedDouble, Bike, Wallet, HandCoins, ChevronDown, ChevronRight, Plus, Sparkles } from 'lucide-react';
 
 type Mode = 'week' | 'month' | 'year' | 'pickMonth' | 'custom';
 type FilterType = 'all' | 'deposit' | 'remaining';
