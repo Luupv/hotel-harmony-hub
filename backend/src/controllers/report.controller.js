@@ -180,7 +180,11 @@ async function getRevenueReport(req, res) {
         + SUM(CASE
               WHEN b.status = 'checked_out'
                    AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
-              THEN GREATEST(b.total_amount - b.deposit, 0) ELSE 0 END) AS revenue,
+              THEN GREATEST(
+                     b.total_amount - b.deposit
+                     - COALESCE((SELECT SUM(bm.total_amount) FROM booking_motorbikes bm WHERE bm.booking_id = b.id), 0)
+                   , 0)
+              ELSE 0 END) AS revenue,
         SUM(CASE
               WHEN b.status = 'checked_out'
                    AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
