@@ -269,6 +269,135 @@ async function getRevenueReport(req, res) {
   }
 }
 
+/**
+ * Chi tiết dòng tiền doanh thu trong kỳ.
+ * Trả về từng khoản (cọc / còn lại, phòng / xe) để admin đối soát.
+ */
+async function getRevenueDetails(req, res) {
+  try {
+    const { period = 'month', month, startDate: qsStart, endDate: qsEnd } = req.query;
+    const now = new Date();
+    let startDate, endDate = now;
+
+    if (month && /^\d{4}-\d{2}$/.test(month)) {
+      const [y, m] = month.split('-').map(Number);
+      startDate = new Date(y, m - 1, 1);
+      endDate = new Date(y, m, 0);
+    } else if (period === 'custom' && qsStart && qsEnd) {
+      startDate = new Date(qsStart);
+      endDate = new Date(qsEnd);
+    } else {
+      switch (period) {
+        case 'week':
+          startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000); break;
+        case 'year':
+          startDate = new Date(now.getFullYear(), 0, 1);
+          endDate = new Date(now.getFullYear(), 11, 31); break;
+        default:
+          startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+          endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      }
+    }
+
+    const s = startDate.toISOString().split('T')[0];
+    const e = endDate.toISOString().split('T')[0];
+
+    // Cọc phòng theo created_at
+    const depositRoom = await query(`
+      SELECT b.id AS booking_id, b.guest_name, b.guest_phone,
+             r.room_number AS item_name,
+             b.deposit AS amount,
+             DATE(b.created_at) AS date,
+             b.check_in_date, b.check_out_date, b.status
+      FROM bookings b
+      LEFT JOIN rooms r ON b.room_id = r.id
+      WHERE b.status <> 'cancelled' AND b.deposit > 0
+        AND DATE(b.created_at) BETWEEN DATE(?) AND DATE(?)
+      ORDER BY b.created_at DESC
+    `, [s, e]);
+
+    // Cọc xe theo created_at của booking
+    const depositMoto = await query(`
+      SELECT b.id AS booking_id, b.guest_name, b.guest_phone,
+             m.name AS item_name,
+             bm.deposit AS amount,
+             DATE(b.created_at) AS date,
+             b.check_in_date, b.check_out_date, b.status
+      FROM booking_motorbikes bm
+      JOIN bookings b ON bm.booking_id = b.id
+      LEFT JOIN motorbikes m ON bm.motorbike_id = m.id
+      WHERE b.status <> 'cancelled' AND bm.deposit > 0
+        AND DATE(b.created_at) BETWEEN DATE(?) AND DATE(?)
+      ORDER BY b.created_at DESC
+    `, [s, e]);
+
+    // Còn lại phòng theo check_out_date
+    const remainingRoom = await query(`
+      SELECT b.id AS booking_id, b.guest_name, b.guest_phone,
+             r.room_number AS item_name,
+             GREATEST(b.total_amount - b.deposit, 0) AS amount,
+             DATE(b.check_out_date) AS date,
+             b.check_in_date, b.check_out_date, b.status
+      FROM bookings b
+      LEFT JOIN rooms r ON b.room_id = r.id
+      WHERE b.status = 'checked_out'
+        AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+        AND GREATEST(b.total_amount - b.deposit, 0) > 0
+      ORDER BY b.check_out_date DESC
+    `, [s, e]);
+
+    // Còn lại xe theo check_out_date
+    const remainingMoto = await query(`
+      SELECT b.id AS booking_id, b.guest_name, b.guest_phone,
+             m.name AS item_name,
+             GREATEST(bm.total_amount - bm.deposit, 0) AS amount,
+             DATE(b.check_out_date) AS date,
+             b.check_in_date, b.check_out_date, b.status
+      FROM booking_motorbikes bm
+      JOIN bookings b ON bm.booking_id = b.id
+      LEFT JOIN motorbikes m ON bm.motorbike_id = m.id
+      WHERE b.status = 'checked_out'
+        AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+        AND GREATEST(bm.total_amount - bm.deposit, 0) > 0
+      ORDER BY b.check_out_date DESC
+    `, [s, e]);
+
+    const mapRow = (r, type, category) => ({
+      date: r.date instanceof Date ? r.date.toISOString().split('T')[0] : String(r.date).split('T')[0],
+      type,          // 'deposit' | 'remaining'
+      category,      // 'room' | 'motorbike'
+      bookingId: r.booking_id,
+      guestName: r.guest_name,
+      guestPhone: r.guest_phone,
+      itemName: r.item_name,
+      amount: Number(r.amount) || 0,
+      checkInDate: r.check_in_date,
+      checkOutDate: r.check_out_date,
+      status: r.status,
+    });
+
+    const items = [
+      ...depositRoom.map(r => mapRow(r, 'deposit', 'room')),
+      ...depositMoto.map(r => mapRow(r, 'deposit', 'motorbike')),
+      ...remainingRoom.map(r => mapRow(r, 'remaining', 'room')),
+      ...remainingMoto.map(r => mapRow(r, 'remaining', 'motorbike')),
+    ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+    const totals = items.reduce((acc, it) => {
+      acc.total += it.amount;
+      if (it.type === 'deposit') acc.deposit += it.amount; else acc.remaining += it.amount;
+      if (it.category === 'room') acc.room += it.amount; else acc.motorbike += it.amount;
+      return acc;
+    }, { total: 0, deposit: 0, remaining: 0, room: 0, motorbike: 0 });
+
+    res.json({ startDate: s, endDate: e, totals, items });
+  } catch (error) {
+    console.error('Get revenue details error:', error);
+    res.status(500).json({ error: 'Lỗi lấy chi tiết doanh thu' });
+  }
+}
+
 module.exports = {
   getRevenueReport,
+  getRevenueDetails,
 };
