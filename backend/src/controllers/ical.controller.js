@@ -406,22 +406,37 @@ async function syncSource(source) {
         );
         await query('UPDATE external_bookings SET booking_id = ? WHERE id = ?', [bookingId, existingExt.id]);
       } else {
-        // Check nếu nhân viên đã chỉnh sửa thủ công -> KHÔNG ghi đè
+        // Bug fix: booking đã tồn tại (do sync trước hoặc do nhân viên đính kèm/chỉnh sửa)
+        // KHÔNG bao giờ ghi đè guest_name / guest_phone / notes / giá — chỉ đồng bộ lại NGÀY
+        // theo OTA. Điều này tránh trường hợp nhân viên sửa thông tin xong bị đợt sync sau xoá.
+        // Đồng thời tự động đánh dấu manual_edited=1 nếu phát hiện dữ liệu đã được cá nhân hoá
+        // (tên/SĐT khác giá trị mặc định của OTA) để lịch sử được minh bạch.
         const linked = await query(
-          'SELECT manual_edited FROM bookings WHERE id = ? AND status != ?',
-          [existingExt.booking_id, 'cancelled']
+          "SELECT guest_name, guest_phone, manual_edited FROM bookings WHERE id = ? AND status != 'cancelled'",
+          [existingExt.booking_id]
         );
-        if (linked.length > 0 && Number(linked[0].manual_edited) === 1) {
-          // Chỉ đồng bộ ngày (nếu OTA đổi lịch); giữ nguyên tên khách, SĐT, giá, ghi chú
-          await query(
-            `UPDATE bookings SET check_in_date = ?, check_out_date = ?, updated_at = NOW() WHERE id = ? AND status != 'cancelled'`,
-            [event.checkIn, event.checkOut, existingExt.booking_id]
-          );
-        } else if (linked.length > 0) {
-          await query(
-            `UPDATE bookings SET check_in_date = ?, check_out_date = ?, guest_name = ?, guest_phone = ?, updated_at = NOW() WHERE id = ? AND status != 'cancelled'`,
-            [event.checkIn, event.checkOut, resolveGuestName(event.summary), event.phoneLast4 || 'OTA', existingExt.booking_id]
-          );
+        if (linked.length > 0) {
+          const cur = linked[0];
+          const defaultName = resolveGuestName(event.summary);
+          const looksEdited =
+            Number(cur.manual_edited) === 1 ||
+            (cur.guest_name && cur.guest_name !== defaultName && cur.guest_name !== source.source_name) ||
+            (cur.guest_phone && cur.guest_phone !== 'OTA' && cur.guest_phone !== (event.phoneLast4 || 'OTA'));
+
+          if (looksEdited) {
+            // Bảo toàn thông tin nhân viên đã sửa; đảm bảo manual_edited=1 cho lần sau.
+            await query(
+              `UPDATE bookings SET check_in_date = ?, check_out_date = ?, manual_edited = 1, updated_at = NOW()
+               WHERE id = ? AND status != 'cancelled'`,
+              [event.checkIn, event.checkOut, existingExt.booking_id]
+            );
+          } else {
+            await query(
+              `UPDATE bookings SET check_in_date = ?, check_out_date = ?, guest_name = ?, guest_phone = ?, updated_at = NOW()
+               WHERE id = ? AND status != 'cancelled'`,
+              [event.checkIn, event.checkOut, defaultName, event.phoneLast4 || 'OTA', existingExt.booking_id]
+            );
+          }
         }
       }
     } else {
