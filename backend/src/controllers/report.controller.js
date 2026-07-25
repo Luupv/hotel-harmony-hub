@@ -377,7 +377,7 @@ async function getRevenueDetails(req, res) {
     `, [s, e]);
 
     const mapRow = (r, type, category) => ({
-      date: r.date instanceof Date ? r.date.toISOString().split('T')[0] : String(r.date).split('T')[0],
+      date: r.date instanceof Date ? fmt(r.date) : String(r.date).split('T')[0],
       type,          // 'deposit' | 'remaining'
       category,      // 'room' | 'motorbike'
       bookingId: r.booking_id,
