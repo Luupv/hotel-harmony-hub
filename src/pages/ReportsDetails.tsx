@@ -83,6 +83,25 @@ export default function ReportsDetails() {
     );
   }, [data, filterType, filterCat, search]);
 
+  // Group children (motorbike / surcharge / additional_room) under the main booking row.
+  // A "primary" row is category === 'room' (both deposit and remaining lands here).
+  // If user explicitly filters by a child category, we render flat (no grouping).
+  const flatMode = filterCat !== 'all' && filterCat !== 'room';
+  const primaryRows = useMemo(
+    () => flatMode ? filtered : filtered.filter(it => it.category === 'room'),
+    [filtered, flatMode]
+  );
+  const childrenByKey = useMemo(() => {
+    const map: Record<string, typeof filtered> = {};
+    if (flatMode) return map;
+    for (const it of filtered) {
+      if (it.category === 'room') continue;
+      const key = `${it.bookingId}::${it.type}`;
+      (map[key] ||= []).push(it);
+    }
+    return map;
+  }, [filtered, flatMode]);
+
   const filteredTotal = filtered.reduce((sum, it) => sum + it.amount, 0);
 
   const exportCsv = () => {
