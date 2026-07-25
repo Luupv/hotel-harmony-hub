@@ -477,7 +477,10 @@ async function getRevenueDetails(req, res) {
         const net = it.amount - applied;
         depositLeft -= applied;
         if (net > 0) {
-          remainingRows.push({ ...common, category: it.category, itemName: it.label, amount: net, isDetail: true });
+          const label = applied > 0
+            ? `${it.label} (đã trừ cọc ${applied.toLocaleString('vi-VN')}đ / ${it.amount.toLocaleString('vi-VN')}đ)`
+            : it.label;
+          remainingRows.push({ ...common, category: it.category, itemName: label, amount: net, isDetail: true });
         }
       }
     }
