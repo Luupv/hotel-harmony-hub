@@ -13,7 +13,9 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { CalendarSync, Plus, Trash2, RefreshCw, Copy, Check, ExternalLink, Download, Upload, FileSpreadsheet, Save } from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { CalendarSync, Plus, Trash2, RefreshCw, Copy, Check, ExternalLink, Download, Upload, FileSpreadsheet, Save, AlertCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 
@@ -28,6 +30,8 @@ interface IcalSource {
   source_name: string;
   ical_url: string;
   last_synced_at: string | null;
+  last_error?: string | null;
+  last_error_at?: string | null;
   room_number?: string;
 }
 
