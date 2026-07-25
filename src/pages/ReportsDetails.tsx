@@ -289,7 +289,7 @@ export default function ReportsDetails() {
                         const isOpen = !!expanded[key];
                         const extrasTotal = children.reduce((s, c) => s + c.amount, 0);
                         return (
-                          <>
+                          <Fragment key={`g-${key}-${i}`}>
                             <TableRow key={`p-${key}-${i}`}>
                               <TableCell className="p-1">
                                 {children.length > 0 ? (
@@ -375,7 +375,7 @@ export default function ReportsDetails() {
                                 <TableCell></TableCell>
                               </TableRow>
                             ))}
-                          </>
+                          </Fragment>
                         );
                       })}
                     </TableBody>
