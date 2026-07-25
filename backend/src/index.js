@@ -109,6 +109,15 @@ app.use((err, req, res, next) => {
 
 // Auto-sync iCal sources every 5 minutes
 const { syncSource: syncIcalSource } = require('./controllers/ical.controller');
+// Import qua require lazy để tránh circular; hàm này ghi last_error vào DB.
+let _recordSyncError = null;
+function getRecordSyncError() {
+  if (!_recordSyncError) {
+    try { _recordSyncError = require('./controllers/ical.controller').recordSyncError || null; }
+    catch { _recordSyncError = null; }
+  }
+  return _recordSyncError;
+}
 
 // Guard chống chạy chồng khi lần sync trước chưa xong (URL chậm / server restart liên tục).
 let icalSyncRunning = false;
@@ -121,14 +130,18 @@ async function autoSyncIcal() {
   try {
     const sources = await dbQuery('SELECT * FROM ical_sources');
     const results = await Promise.allSettled(sources.map((s) => syncIcalSource(s)));
-    results.forEach((r, i) => {
+    const recordErr = getRecordSyncError();
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i];
       const src = sources[i];
       if (r.status === 'fulfilled') {
         console.log(`✅ Auto-sync iCal: ${src.source_name} (room ${src.room_id})`);
       } else {
-        console.error(`❌ Auto-sync iCal failed: ${src.source_name}`, r.reason?.message || r.reason);
+        const msg = r.reason?.message || String(r.reason);
+        console.error(`❌ Auto-sync iCal failed: ${src.source_name}`, msg);
+        if (recordErr) await recordErr(src.id, r.reason).catch(() => {});
       }
-    });
+    }
   } catch (err) {
     console.error('❌ Auto-sync iCal error:', err.message);
   } finally {

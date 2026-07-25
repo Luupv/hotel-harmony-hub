@@ -731,6 +731,8 @@ module.exports = {
   syncAll,
   syncOne,
   syncSource,
+  recordSyncError,
+  ensureSyncStatusColumns,
   getExternalBookings,
   attachBookingToExternal,
 };
