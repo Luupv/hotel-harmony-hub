@@ -251,10 +251,9 @@ async function apiRequest<T>(
           window.location.href = '/login';
         }
       }
-      return {
-        data: null,
-        error: new Error((data && (data.error || data.message)) || 'Request failed'),
-      };
+      const backendMsg = data && (data.error || data.message);
+      const friendly = backendMsg || friendlyHttpMessage(response.status);
+      return { data: null, error: new Error(friendly) };
     }
 
     // GET thành công → cập nhật cache offline (không await để không chặn UI).
@@ -275,8 +274,34 @@ async function apiRequest<T>(
     if (offlineMatch) {
       return queueMutation<T>(endpoint, method, options.body as string | undefined, offlineMatch);
     }
-    return { data: null, error: error as Error };
+    return { data: null, error: new Error(friendlyNetworkMessage(error)) };
   }
+}
+
+// Dịch HTTP status → thông báo tiếng Việt khi backend không trả `error` field.
+function friendlyHttpMessage(status: number): string {
+  if (status === 400) return 'Dữ liệu không hợp lệ, vui lòng kiểm tra lại.';
+  if (status === 401) return 'Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập.';
+  if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
+  if (status === 404) return 'Không tìm thấy dữ liệu.';
+  if (status === 409) return 'Dữ liệu đã tồn tại hoặc bị xung đột.';
+  if (status === 413) return 'Dữ liệu gửi lên quá lớn.';
+  if (status === 429) return 'Bạn thao tác quá nhanh, vui lòng chờ một lát rồi thử lại.';
+  if (status >= 500 && status < 600) return 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.';
+  return `Yêu cầu thất bại (mã ${status}).`;
+}
+
+// Phân biệt timeout / offline / lỗi mạng khác.
+function friendlyNetworkMessage(err: unknown): string {
+  const anyErr = err as { name?: string; message?: string } | null;
+  if (anyErr?.name === 'AbortError') return 'Máy chủ phản hồi quá chậm. Vui lòng thử lại.';
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return 'Đang mất kết nối mạng. Kiểm tra lại internet.';
+  }
+  if (anyErr?.message?.includes('Failed to fetch') || anyErr?.message?.includes('NetworkError')) {
+    return 'Không kết nối được máy chủ. Vui lòng kiểm tra lại kết nối.';
+  }
+  return anyErr?.message || 'Đã có lỗi xảy ra, vui lòng thử lại.';
 }
 
 
