@@ -126,11 +126,15 @@ async function getRevenueReport(req, res) {
     `, [startDateStr, endDateStr]);
 
     const remainingByDate = await query(`
-      SELECT DATE(check_out_date) AS d, SUM(GREATEST(total_amount - deposit, 0)) AS amount
-      FROM bookings
-      WHERE status = 'checked_out'
-        AND DATE(check_out_date) BETWEEN DATE(?) AND DATE(?)
-      GROUP BY DATE(check_out_date)
+      SELECT DATE(b.check_out_date) AS d,
+             SUM(GREATEST(
+               b.total_amount - b.deposit
+               - COALESCE((SELECT SUM(bm.total_amount) FROM booking_motorbikes bm WHERE bm.booking_id = b.id), 0)
+             , 0)) AS amount
+      FROM bookings b
+      WHERE b.status = 'checked_out'
+        AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+      GROUP BY DATE(b.check_out_date)
     `, [startDateStr, endDateStr]);
 
     const remainingMotoByDate = await query(`
