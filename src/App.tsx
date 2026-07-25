@@ -26,6 +26,7 @@ const BookingNew = lazy(() => import("./pages/BookingNew"));
 const BookingDetail = lazy(() => import("./pages/BookingDetail"));
 const Staff = lazy(() => import("./pages/Staff"));
 const Reports = lazy(() => import("./pages/Reports"));
+const ReportsDetails = lazy(() => import("./pages/ReportsDetails"));
 const PriceSettings = lazy(() => import("./pages/PriceSettings"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const ICalSync = lazy(() => import("./pages/ICalSync"));
