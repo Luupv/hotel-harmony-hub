@@ -306,8 +306,14 @@ async function getRevenueDetails(req, res) {
       }
     }
 
-    const s = startDate.toISOString().split('T')[0];
-    const e = endDate.toISOString().split('T')[0];
+    const fmt = (d) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+    const s = fmt(startDate);
+    const e = fmt(endDate);
 
     // Cọc phòng theo created_at
     const depositRoom = await query(`
