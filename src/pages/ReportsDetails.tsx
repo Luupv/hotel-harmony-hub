@@ -271,6 +271,7 @@ export default function ReportsDetails() {
                   <Table>
                     <TableHeader>
                       <TableRow>
+                        <TableHead className="w-8"></TableHead>
                         <TableHead>Ngày ghi nhận</TableHead>
                         <TableHead>Loại</TableHead>
                         <TableHead>Hạng mục</TableHead>
@@ -282,42 +283,101 @@ export default function ReportsDetails() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filtered.map((it, i) => (
-                        <TableRow key={`${it.bookingId}-${it.type}-${it.category}-${i}`}>
-                          <TableCell className="whitespace-nowrap">
-                            {new Date(it.date).toLocaleDateString('vi-VN')}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={it.type === 'deposit' ? 'secondary' : 'default'}>
-                              {it.type === 'deposit' ? 'Cọc' : 'Còn lại'}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <span className="inline-flex items-center gap-1">
-                              {it.category === 'motorbike' ? <Bike className="h-3.5 w-3.5" /> : <BedDouble className="h-3.5 w-3.5" />}
-                              {CAT_LABEL[it.category] || it.category}
-                            </span>
-                          </TableCell>
-                          <TableCell className="font-medium">{it.itemName || '—'}</TableCell>
-                          <TableCell>
-                            <div className="text-sm">{it.guestName || '—'}</div>
-                            <div className="text-xs text-muted-foreground">{it.guestPhone || ''}</div>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                            {it.checkInDate ? new Date(it.checkInDate).toLocaleDateString('vi-VN') : '—'}
-                            {' → '}
-                            {it.checkOutDate ? new Date(it.checkOutDate).toLocaleDateString('vi-VN') : '—'}
-                          </TableCell>
-                          <TableCell className="text-right font-semibold">
-                            {formatCurrency(it.amount)}
-                          </TableCell>
-                          <TableCell>
-                            <Button asChild variant="ghost" size="sm">
-                              <Link to={`/bookings/${it.bookingId}`}>Xem</Link>
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {primaryRows.map((it, i) => {
+                        const key = `${it.bookingId}::${it.type}`;
+                        const children = childrenByKey[key] || [];
+                        const isOpen = !!expanded[key];
+                        const extrasTotal = children.reduce((s, c) => s + c.amount, 0);
+                        return (
+                          <>
+                            <TableRow key={`p-${key}-${i}`}>
+                              <TableCell className="p-1">
+                                {children.length > 0 ? (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7"
+                                    onClick={() => setExpanded(prev => ({ ...prev, [key]: !prev[key] }))}
+                                    title={isOpen ? 'Ẩn hạng mục phụ' : `Hiện ${children.length} hạng mục phụ`}
+                                  >
+                                    {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                  </Button>
+                                ) : null}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap">
+                                {new Date(it.date).toLocaleDateString('vi-VN')}
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={it.type === 'deposit' ? 'secondary' : 'default'}>
+                                  {it.type === 'deposit' ? 'Cọc' : 'Còn lại'}
+                                </Badge>
+                              </TableCell>
+                              <TableCell>
+                                <span className="inline-flex items-center gap-1">
+                                  {it.category === 'motorbike' ? <Bike className="h-3.5 w-3.5" /> : <BedDouble className="h-3.5 w-3.5" />}
+                                  {CAT_LABEL[it.category] || it.category}
+                                </span>
+                              </TableCell>
+                              <TableCell className="font-medium">
+                                {it.itemName || '—'}
+                                {children.length > 0 && !isOpen && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpanded(prev => ({ ...prev, [key]: true }))}
+                                    className="ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    {children.length} hạng mục phụ ({formatCurrency(extrasTotal)})
+                                  </button>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                <div className="text-sm">{it.guestName || '—'}</div>
+                                <div className="text-xs text-muted-foreground">{it.guestPhone || ''}</div>
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                {it.checkInDate ? new Date(it.checkInDate).toLocaleDateString('vi-VN') : '—'}
+                                {' → '}
+                                {it.checkOutDate ? new Date(it.checkOutDate).toLocaleDateString('vi-VN') : '—'}
+                              </TableCell>
+                              <TableCell className="text-right font-semibold">
+                                {formatCurrency(it.amount)}
+                              </TableCell>
+                              <TableCell>
+                                <Button asChild variant="ghost" size="sm">
+                                  <Link to={`/bookings/${it.bookingId}`}>Xem</Link>
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                            {isOpen && children.map((c, j) => (
+                              <TableRow key={`c-${key}-${j}`} className="bg-muted/30">
+                                <TableCell></TableCell>
+                                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                  {new Date(c.date).toLocaleDateString('vi-VN')}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant="outline" className="text-xs">
+                                    {c.type === 'deposit' ? 'Cọc' : 'Còn lại'}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                    {c.category === 'motorbike' ? <Bike className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+                                    {CAT_LABEL[c.category] || c.category}
+                                  </span>
+                                </TableCell>
+                                <TableCell className="pl-6 text-sm">↳ {c.itemName || '—'}</TableCell>
+                                <TableCell></TableCell>
+                                <TableCell></TableCell>
+                                <TableCell className="text-right text-sm">
+                                  {formatCurrency(c.amount)}
+                                </TableCell>
+                                <TableCell></TableCell>
+                              </TableRow>
+                            ))}
+                          </>
+                        );
+                      })}
                     </TableBody>
                   </Table>
                 </div>
