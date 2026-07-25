@@ -1,140 +1,267 @@
 const { query } = require('../config/database');
 
 /**
- * Get revenue report
- * Only counts bookings that have checked_out (actual revenue collected)
+ * Revenue report
+ * Ghi nhận doanh thu theo dòng tiền thực:
+ *  - Tiền cọc (deposit) tính vào NGÀY TẠO BOOKING (created_at)
+ *  - Phần còn lại (total_amount - deposit) tính vào NGÀY CHECK-OUT (chỉ khi status='checked_out')
+ * Áp dụng tương tự cho booking_motorbikes.
+ *
+ * Query params:
+ *   - period: 'week' | 'month' | 'year' | 'custom'  (default 'month')
+ *   - month:  'YYYY-MM'  → xem 1 tháng cụ thể (ưu tiên hơn period nếu có)
+ *   - startDate, endDate: 'YYYY-MM-DD'  → khi period='custom'
  */
 async function getRevenueReport(req, res) {
   try {
-    const { period = 'month' } = req.query;
-    
+    const { period = 'month', month, startDate: qsStart, endDate: qsEnd } = req.query;
+
     const now = new Date();
     let startDate;
-    
-    switch (period) {
-      case 'week':
-        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        break;
-      case 'month':
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-        break;
-      case 'year':
-        startDate = new Date(now.getFullYear(), 0, 1);
-        break;
-      default:
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    let endDate = now;
+    let effectivePeriod = period;
+
+    if (month && /^\d{4}-\d{2}$/.test(month)) {
+      const [y, m] = month.split('-').map(Number);
+      startDate = new Date(y, m - 1, 1);
+      endDate = new Date(y, m, 0); // ngày cuối tháng
+      effectivePeriod = 'month';
+    } else if (period === 'custom' && qsStart && qsEnd) {
+      startDate = new Date(qsStart);
+      endDate = new Date(qsEnd);
+    } else {
+      switch (period) {
+        case 'week':
+          startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+          break;
+        case 'year':
+          startDate = new Date(now.getFullYear(), 0, 1);
+          endDate = new Date(now.getFullYear(), 11, 31);
+          break;
+        case 'month':
+        default:
+          startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+          endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      }
     }
-    
+
     const startDateStr = startDate.toISOString().split('T')[0];
-    const endDateStr = now.toISOString().split('T')[0];
-    
-    // Total revenue - ONLY from checked_out bookings (actual collected revenue)
-    const revenueResult = await query(`
-      SELECT COALESCE(SUM(total_amount), 0) as total_revenue,
-             COUNT(*) as total_bookings
+    const endDateStr = endDate.toISOString().split('T')[0];
+
+    // ============ 1. Tiền cọc thu trong kỳ (theo created_at) ============
+    const depositRoomRes = await query(`
+      SELECT COALESCE(SUM(deposit), 0) AS amount,
+             COUNT(*) AS bookings
       FROM bookings
-      WHERE status = 'checked_out'
-      AND DATE(check_out_date) >= DATE(?)
-      AND DATE(check_out_date) <= DATE(?)
+      WHERE status <> 'cancelled'
+        AND deposit > 0
+        AND DATE(created_at) BETWEEN DATE(?) AND DATE(?)
     `, [startDateStr, endDateStr]);
-    
-    // Revenue by date (for chart) - only checked_out
-    const revenueByDate = await query(`
-      SELECT DATE(check_out_date) as date,
-             SUM(total_amount) as revenue,
-             COUNT(*) as bookings
+
+    const depositMotoRes = await query(`
+      SELECT COALESCE(SUM(bm.deposit), 0) AS amount
+      FROM booking_motorbikes bm
+      JOIN bookings b ON bm.booking_id = b.id
+      WHERE b.status <> 'cancelled'
+        AND bm.deposit > 0
+        AND DATE(b.created_at) BETWEEN DATE(?) AND DATE(?)
+    `, [startDateStr, endDateStr]);
+
+    // ============ 2. Tiền còn lại thu khi checkout ============
+    const remainingRoomRes = await query(`
+      SELECT COALESCE(SUM(GREATEST(total_amount - deposit, 0)), 0) AS amount,
+             COUNT(*) AS bookings
       FROM bookings
       WHERE status = 'checked_out'
-      AND DATE(check_out_date) >= DATE(?)
-      AND DATE(check_out_date) <= DATE(?)
+        AND DATE(check_out_date) BETWEEN DATE(?) AND DATE(?)
+    `, [startDateStr, endDateStr]);
+
+    const remainingMotoRes = await query(`
+      SELECT COALESCE(SUM(GREATEST(bm.total_amount - bm.deposit, 0)), 0) AS amount
+      FROM booking_motorbikes bm
+      JOIN bookings b ON bm.booking_id = b.id
+      WHERE b.status = 'checked_out'
+        AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+    `, [startDateStr, endDateStr]);
+
+    const depositRoom = Number(depositRoomRes[0].amount) || 0;
+    const depositMoto = Number(depositMotoRes[0].amount) || 0;
+    const remainingRoom = Number(remainingRoomRes[0].amount) || 0;
+    const remainingMoto = Number(remainingMotoRes[0].amount) || 0;
+
+    const totalDeposit = depositRoom + depositMoto;
+    const totalRemaining = remainingRoom + remainingMoto;
+    const totalRevenue = totalDeposit + totalRemaining;
+    const totalCheckedOut = Number(remainingRoomRes[0].bookings) || 0;
+    const totalNewBookings = Number(depositRoomRes[0].bookings) || 0;
+
+    // ============ 3. Chart theo ngày (deposit + remaining) ============
+    const depositByDate = await query(`
+      SELECT DATE(created_at) AS d, SUM(deposit) AS amount
+      FROM bookings
+      WHERE status <> 'cancelled' AND deposit > 0
+        AND DATE(created_at) BETWEEN DATE(?) AND DATE(?)
+      GROUP BY DATE(created_at)
+    `, [startDateStr, endDateStr]);
+
+    const depositMotoByDate = await query(`
+      SELECT DATE(b.created_at) AS d, SUM(bm.deposit) AS amount
+      FROM booking_motorbikes bm
+      JOIN bookings b ON bm.booking_id = b.id
+      WHERE b.status <> 'cancelled' AND bm.deposit > 0
+        AND DATE(b.created_at) BETWEEN DATE(?) AND DATE(?)
+      GROUP BY DATE(b.created_at)
+    `, [startDateStr, endDateStr]);
+
+    const remainingByDate = await query(`
+      SELECT DATE(check_out_date) AS d, SUM(GREATEST(total_amount - deposit, 0)) AS amount
+      FROM bookings
+      WHERE status = 'checked_out'
+        AND DATE(check_out_date) BETWEEN DATE(?) AND DATE(?)
       GROUP BY DATE(check_out_date)
-      ORDER BY date ASC
     `, [startDateStr, endDateStr]);
-    
-    // Room stats - top rooms by number of checked_out bookings
+
+    const remainingMotoByDate = await query(`
+      SELECT DATE(b.check_out_date) AS d, SUM(GREATEST(bm.total_amount - bm.deposit, 0)) AS amount
+      FROM booking_motorbikes bm
+      JOIN bookings b ON bm.booking_id = b.id
+      WHERE b.status = 'checked_out'
+        AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+      GROUP BY DATE(b.check_out_date)
+    `, [startDateStr, endDateStr]);
+
+    // Merge into map: date -> { deposit, remaining }
+    const map = new Map();
+    const bucket = (d) => {
+      const key = new Date(d).toISOString().split('T')[0];
+      if (!map.has(key)) map.set(key, { deposit: 0, remaining: 0 });
+      return map.get(key);
+    };
+    depositByDate.forEach(r => { bucket(r.d).deposit += Number(r.amount) || 0; });
+    depositMotoByDate.forEach(r => { bucket(r.d).deposit += Number(r.amount) || 0; });
+    remainingByDate.forEach(r => { bucket(r.d).remaining += Number(r.amount) || 0; });
+    remainingMotoByDate.forEach(r => { bucket(r.d).remaining += Number(r.amount) || 0; });
+
+    const chartData = [...map.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, v]) => ({
+        date: new Date(key).toLocaleDateString('vi-VN'),
+        rawDate: key,
+        deposit: v.deposit,
+        remaining: v.remaining,
+        revenue: v.deposit + v.remaining,
+      }));
+
+    // ============ 4. Top rooms (theo doanh thu thực) ============
+    // Doanh thu 1 phòng = cọc booking (created trong kỳ) + phần còn lại (checkout trong kỳ)
     const roomStats = await query(`
-      SELECT r.room_number as name,
-             COUNT(b.id) as bookings,
-             COALESCE(SUM(b.total_amount), 0) as revenue
+      SELECT r.room_number AS name,
+        SUM(CASE
+              WHEN b.status <> 'cancelled'
+                   AND DATE(b.created_at) BETWEEN DATE(?) AND DATE(?)
+              THEN b.deposit ELSE 0 END)
+        + SUM(CASE
+              WHEN b.status = 'checked_out'
+                   AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+              THEN GREATEST(b.total_amount - b.deposit, 0) ELSE 0 END) AS revenue,
+        SUM(CASE
+              WHEN b.status = 'checked_out'
+                   AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+              THEN 1 ELSE 0 END) AS bookings
       FROM bookings b
       JOIN rooms r ON b.room_id = r.id
-      WHERE b.status = 'checked_out'
-      AND DATE(b.check_out_date) >= DATE(?)
-      AND DATE(b.check_out_date) <= DATE(?)
+      WHERE (DATE(b.created_at) BETWEEN DATE(?) AND DATE(?))
+         OR (DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?))
       GROUP BY r.id, r.room_number
-      ORDER BY bookings DESC
+      HAVING revenue > 0
+      ORDER BY revenue DESC
       LIMIT 5
-    `, [startDateStr, endDateStr]);
-    
-    // Motorbike stats - top rented motorbikes
+    `, [
+      startDateStr, endDateStr, startDateStr, endDateStr,
+      startDateStr, endDateStr, startDateStr, endDateStr,
+      startDateStr, endDateStr,
+    ]);
+
+    // ============ 5. Top motorbikes ============
     const motorbikeStats = await query(`
       SELECT m.name,
-             COUNT(bm.id) as rentals,
-             COALESCE(SUM(bm.total_amount), 0) as revenue
+        SUM(CASE
+              WHEN b.status <> 'cancelled'
+                   AND DATE(b.created_at) BETWEEN DATE(?) AND DATE(?)
+              THEN bm.deposit ELSE 0 END)
+        + SUM(CASE
+              WHEN b.status = 'checked_out'
+                   AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+              THEN GREATEST(bm.total_amount - bm.deposit, 0) ELSE 0 END) AS revenue,
+        SUM(CASE
+              WHEN b.status = 'checked_out'
+                   AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+              THEN 1 ELSE 0 END) AS rentals
       FROM booking_motorbikes bm
       JOIN motorbikes m ON bm.motorbike_id = m.id
       JOIN bookings b ON bm.booking_id = b.id
-      WHERE b.status = 'checked_out'
-      AND DATE(b.check_out_date) >= DATE(?)
-      AND DATE(b.check_out_date) <= DATE(?)
+      WHERE (DATE(b.created_at) BETWEEN DATE(?) AND DATE(?))
+         OR (DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?))
       GROUP BY m.id, m.name
-      ORDER BY rentals DESC
+      HAVING revenue > 0
+      ORDER BY revenue DESC
       LIMIT 5
-    `, [startDateStr, endDateStr]);
-    
-    // Calculate occupancy rate
+    `, [
+      startDateStr, endDateStr, startDateStr, endDateStr,
+      startDateStr, endDateStr, startDateStr, endDateStr,
+      startDateStr, endDateStr,
+    ]);
+
+    // ============ 6. Occupancy ============
     const roomsResult = await query('SELECT COUNT(*) as total FROM rooms WHERE status = "available"');
     const totalRooms = roomsResult[0].total || 1;
-    const daysInPeriod = Math.max(1, Math.ceil((now.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000)));
+    const daysInPeriod = Math.max(1, Math.ceil((endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000)) + 1);
     const totalPossibleNights = totalRooms * daysInPeriod;
-    
-    // Calculate booked nights from checked_out bookings in period
+
     const bookedNightsResult = await query(`
       SELECT COALESCE(SUM(
-        DATEDIFF(
+        GREATEST(0, DATEDIFF(
           LEAST(check_out_date, ?),
           GREATEST(check_in_date, ?)
-        )
+        ))
       ), 0) as nights
       FROM bookings
-      WHERE status = 'checked_out'
-      AND DATE(check_out_date) >= DATE(?)
-      AND DATE(check_in_date) <= DATE(?)
+      WHERE status IN ('checked_in','checked_out')
+        AND DATE(check_out_date) >= DATE(?)
+        AND DATE(check_in_date) <= DATE(?)
     `, [endDateStr, startDateStr, startDateStr, endDateStr]);
-    
+
     const bookedNights = Number(bookedNightsResult[0].nights) || 0;
     const occupancyRate = totalPossibleNights > 0 ? (bookedNights / totalPossibleNights) * 100 : 0;
-    
-    // Format revenue by date for chart
-    const chartData = revenueByDate.map(row => ({
-      date: new Date(row.date).toLocaleDateString('vi-VN'),
-      revenue: Number(row.revenue),
-      bookings: Number(row.bookings)
-    }));
-    
+
     res.json({
-      period,
+      period: effectivePeriod,
       startDate: startDateStr,
       endDate: endDateStr,
       summary: {
-        totalRevenue: Number(revenueResult[0].total_revenue),
-        totalBookings: Number(revenueResult[0].total_bookings),
+        totalRevenue,
+        totalDeposit,
+        totalRemaining,
+        depositRoom,
+        depositMoto,
+        remainingRoom,
+        remainingMoto,
+        totalBookings: totalCheckedOut,
+        totalNewBookings,
         occupancyRate: Math.min(100, occupancyRate),
-        avgRevenuePerBooking: revenueResult[0].total_bookings > 0 
-          ? Number(revenueResult[0].total_revenue) / Number(revenueResult[0].total_bookings)
-          : 0
+        avgRevenuePerBooking: totalCheckedOut > 0 ? totalRevenue / totalCheckedOut : 0,
       },
       chartData,
       roomStats: roomStats.map(r => ({
         name: r.name,
-        bookings: Number(r.bookings),
-        revenue: Number(r.revenue)
+        bookings: Number(r.bookings) || 0,
+        revenue: Number(r.revenue) || 0,
       })),
       motorbikeStats: motorbikeStats.map(m => ({
         name: m.name,
-        rentals: Number(m.rentals),
-        revenue: Number(m.revenue)
-      }))
+        rentals: Number(m.rentals) || 0,
+        revenue: Number(m.revenue) || 0,
+      })),
     });
   } catch (error) {
     console.error('Get revenue report error:', error);
@@ -143,5 +270,5 @@ async function getRevenueReport(req, res) {
 }
 
 module.exports = {
-  getRevenueReport
+  getRevenueReport,
 };
