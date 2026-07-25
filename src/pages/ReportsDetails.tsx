@@ -19,9 +19,10 @@ import { ArrowLeft, Download, BedDouble, Bike, Wallet, HandCoins, ChevronDown, C
 
 type Mode = 'week' | 'month' | 'year' | 'pickMonth' | 'custom';
 type FilterType = 'all' | 'deposit' | 'remaining';
-type FilterCat = 'all' | 'room' | 'additional_room' | 'surcharge' | 'motorbike';
+type FilterCat = 'all' | 'bill' | 'room' | 'additional_room' | 'surcharge' | 'motorbike';
 
 const CAT_LABEL: Record<string, string> = {
+  bill: 'Bill',
   room: 'Phòng chính',
   additional_room: 'Phòng phụ',
   surcharge: 'Phụ thu',
@@ -83,31 +84,31 @@ export default function ReportsDetails() {
     );
   }, [data, filterType, filterCat, search]);
 
-  // Group children (motorbike / surcharge / additional_room) under the main booking row.
-  // A "primary" row is category === 'room' (both deposit and remaining lands here).
-  // If user explicitly filters by a child category, we render flat (no grouping).
-  const flatMode = filterCat !== 'all' && filterCat !== 'room';
+  // Group detail rows under the single bill row. Detail rows are never included in visible totals
+  // unless user explicitly filters by a detail category.
+  const flatMode = filterCat !== 'all' && filterCat !== 'bill';
   const primaryRows = useMemo(
-    () => flatMode ? filtered : filtered.filter(it => it.category === 'room'),
+    () => flatMode ? filtered : filtered.filter(it => !it.isDetail),
     [filtered, flatMode]
   );
   const childrenByKey = useMemo(() => {
     const map: Record<string, typeof filtered> = {};
     if (flatMode) return map;
     for (const it of filtered) {
-      if (it.category === 'room') continue;
+      if (!it.isDetail) continue;
       const key = `${it.bookingId}::${it.type}`;
       (map[key] ||= []).push(it);
     }
     return map;
   }, [filtered, flatMode]);
 
-  const filteredTotal = filtered.reduce((sum, it) => sum + it.amount, 0);
+  const visibleRows = flatMode ? filtered : primaryRows;
+  const filteredTotal = visibleRows.reduce((sum, it) => sum + it.amount, 0);
 
   const exportCsv = () => {
-    if (!filtered.length) return;
+    if (!visibleRows.length) return;
     const header = ['Ngày ghi nhận', 'Loại', 'Hạng mục', 'Tên phòng/xe', 'Khách', 'SĐT', 'Booking ID', 'Nhận', 'Trả', 'Trạng thái', 'Số tiền'];
-    const rows = filtered.map(it => [
+    const rows = visibleRows.map(it => [
       it.date,
       it.type === 'deposit' ? 'Cọc' : 'Còn lại',
       CAT_LABEL[it.category] || it.category,
@@ -184,7 +185,7 @@ export default function ReportsDetails() {
                 </div>
               </>
             )}
-            <Button variant="outline" size="sm" onClick={exportCsv} disabled={!filtered.length}>
+            <Button variant="outline" size="sm" onClick={exportCsv} disabled={!visibleRows.length}>
               <Download className="h-4 w-4 mr-1" />Xuất CSV
             </Button>
           </div>
@@ -231,7 +232,7 @@ export default function ReportsDetails() {
           <Card>
             <CardHeader>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <CardTitle>Danh sách khoản thu ({filtered.length})</CardTitle>
+                <CardTitle>Danh sách khoản thu ({visibleRows.length})</CardTitle>
                 <div className="flex flex-wrap gap-2">
                   <Select value={filterType} onValueChange={(v) => setFilterType(v as FilterType)}>
                     <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
@@ -245,6 +246,7 @@ export default function ReportsDetails() {
                     <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Tất cả hạng mục</SelectItem>
+                       <SelectItem value="bill">Bill</SelectItem>
                       <SelectItem value="room">Phòng chính</SelectItem>
                       <SelectItem value="additional_room">Phòng phụ</SelectItem>
                       <SelectItem value="surcharge">Phụ thu</SelectItem>
@@ -264,7 +266,7 @@ export default function ReportsDetails() {
               </p>
             </CardHeader>
             <CardContent>
-              {!filtered.length ? (
+              {!visibleRows.length ? (
                 <div className="py-12 text-center text-muted-foreground">Không có khoản thu nào khớp bộ lọc.</div>
               ) : (
                 <div className="overflow-x-auto">

@@ -491,7 +491,7 @@ export const reportsApi = {
       items: Array<{
         date: string;
         type: 'deposit' | 'remaining';
-        category: 'room' | 'additional_room' | 'surcharge' | 'motorbike';
+        category: 'bill' | 'room' | 'additional_room' | 'surcharge' | 'motorbike';
         bookingId: string;
         guestName: string;
         guestPhone: string;
@@ -500,6 +500,7 @@ export const reportsApi = {
         checkInDate: string;
         checkOutDate: string;
         status: string;
+        isDetail: boolean;
       }>;
     }>(`/reports/revenue-details?${q.toString()}`);
   },
