@@ -184,7 +184,7 @@ async function exportRoomCalendar(req, res) {
 
 
     // Get room info
-    const rooms = await query('SELECT room_number FROM rooms WHERE id = ?', [roomId]);
+    const rooms = await query('SELECT room_number, status FROM rooms WHERE id = ?', [roomId]);
     if (rooms.length === 0) {
       return res.status(404).send('Room not found');
     }
@@ -211,6 +211,17 @@ async function exportRoomCalendar(req, res) {
     );
 
     const allBookings = [...bookings, ...extBookings];
+
+    // Nếu phòng đang ở trạng thái "maintenance", tự động khoá toàn bộ lịch (2 năm) cho các OTA
+    if (rooms[0].status === 'maintenance') {
+      const todayStr = getVietnamToday();
+      allBookings.push({
+        id: `maintenance-${roomId}`,
+        guest_name: '🔧 Phòng bảo trì — không nhận khách',
+        check_in_date: todayStr,
+        check_out_date: addDays(todayStr, 730),
+      });
+    }
 
     // Thêm các khối khóa ngày lễ Việt Nam (± N ngày) để chặn OTA
     // - Danh sách lễ cố định trong utils/vietnamHolidays.js
