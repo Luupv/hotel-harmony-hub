@@ -604,6 +604,7 @@ async function cleanupLegacyBlockBookings() {
 
 async function syncAll(req, res) {
   try {
+    await ensureSyncStatusColumns();
     await cleanupLegacyBlockBookings();
     const sources = await query('SELECT * FROM ical_sources');
     const results = [];
@@ -613,6 +614,7 @@ async function syncAll(req, res) {
         const result = await syncSource(source);
         results.push({ sourceId: source.id, sourceName: source.source_name, roomId: source.room_id, success: true, ...result });
       } catch (err) {
+        await recordSyncError(source.id, err);
         results.push({ sourceId: source.id, sourceName: source.source_name, success: false, error: err.message });
       }
     }
@@ -628,20 +630,27 @@ async function syncAll(req, res) {
 // Sync a single source
 async function syncOne(req, res) {
   try {
+    await ensureSyncStatusColumns();
     const { id } = req.params;
     const sources = await query('SELECT * FROM ical_sources WHERE id = ?', [id]);
     if (sources.length === 0) {
       return res.status(404).json({ error: 'Không tìm thấy nguồn iCal' });
     }
 
-    const result = await syncSource(sources[0]);
-    res.json({ success: true, ...result });
-    triggerCalendarBackup();
+    try {
+      const result = await syncSource(sources[0]);
+      res.json({ success: true, ...result });
+      triggerCalendarBackup();
+    } catch (err) {
+      await recordSyncError(sources[0].id, err);
+      throw err;
+    }
   } catch (error) {
     console.error('Sync single iCal error:', error);
-    res.status(500).json({ error: 'Lỗi đồng bộ iCal' });
+    res.status(500).json({ error: error.message || 'Lỗi đồng bộ iCal' });
   }
 }
+
 
 // Get external bookings
 async function getExternalBookings(req, res) {
