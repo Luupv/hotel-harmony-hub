@@ -352,28 +352,31 @@ async function syncSource(source) {
   // Generic summaries that are NOT real guest names
   const genericSummaries = ['reserved', 'not available', 'closed', 'blocked', 'airbnb', 'booking.com', 'agoda', 'đã đặt', 'unavailable'];
 
-  // Event types that should block calendar only, NOT create internal booking
-  const nonBookableKeywords = ['not available', 'unavailable', 'closed', 'blocked'];
+  // Keywords indicating a calendar BLOCK (Booking.com "CLOSED - Not available",
+  // Airbnb "Not available", etc.). We still create an internal booking for these
+  // so the block propagates to the other OTAs via our export feed —
+  // just labelled with 🔒 to make it clear it's a lock, not a real guest.
+  const blockKeywords = ['not available', 'unavailable', 'closed', 'blocked'];
 
-  // Resolve guest name: use summary if it's a real name, otherwise use source_name
+  function isBlockEvent(summary) {
+    const norm = (summary || '').toLowerCase().trim();
+    if (!norm) return false;
+    return blockKeywords.some((k) => norm.includes(k));
+  }
+
+  // Resolve guest name for the internal booking
   function resolveGuestName(summary) {
+    if (isBlockEvent(summary)) return `🔒 Block ${source.source_name || 'OTA'}`.trim();
     if (!summary) return source.source_name;
     const norm = summary.toLowerCase().trim();
     if (genericSummaries.some((g) => norm.includes(g))) return source.source_name;
     return summary;
   }
 
-
-  // Auto-force create booking for Booking.com (SUMMARY thường là "CLOSED - Not available")
-  const sourceNameLower = (source.source_name || '').toLowerCase();
-  const isBookingCom = sourceNameLower.includes('booking');
-  const forceCreate = Number(source.force_create_booking) === 1 || isBookingCom;
-
-  function shouldCreateBooking(summary) {
-    if (forceCreate) return true;
-    const normalized = (summary || '').toLowerCase().trim();
-    if (!normalized) return true;
-    return !nonBookableKeywords.some((k) => normalized.includes(k));
+  // Every OTA event now creates an internal booking so it is re-exported
+  // to the other OTAs' iCal feeds — including CLOSED / Not available blocks.
+  function shouldCreateBooking() {
+    return true;
   }
 
   // Collect valid UIDs from the feed
