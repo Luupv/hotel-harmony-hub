@@ -531,8 +531,43 @@ async function syncSource(source) {
 
 // ============ Sync: Fetch and import iCal feeds ============
 
+async function cleanupLegacyBlockBookings() {
+  // Xoá các booking "🔒 Block ..." được tạo tự động ở phiên bản cũ mà không ai chỉnh sửa.
+  // Không đụng vào những cái nhân viên đã đính kèm thông tin thật (manual_edited=1
+  // hoặc có giá/tổng tiền > 0). Chạy idempotent trước mỗi lần syncAll.
+  try {
+    const rows = await query(
+      `SELECT id FROM bookings
+       WHERE guest_name LIKE '🔒 Block %'
+         AND (manual_edited IS NULL OR manual_edited = 0)
+         AND (room_price IS NULL OR room_price = 0)
+         AND (total_amount IS NULL OR total_amount = 0)
+         AND (deposit IS NULL OR deposit = 0)
+         AND status != 'cancelled'`
+    );
+    if (rows.length === 0) return 0;
+    const ids = rows.map(r => r.id);
+    // Unlink external_bookings trước để tránh mất block trên OTA khác
+    await query(
+      `UPDATE external_bookings SET booking_id = NULL WHERE booking_id IN (${ids.map(() => '?').join(',')})`,
+      ids
+    );
+    await query(
+      `UPDATE bookings SET status = 'cancelled', updated_at = NOW()
+       WHERE id IN (${ids.map(() => '?').join(',')})`,
+      ids
+    );
+    console.log(`[iCal cleanup] cancelled ${ids.length} legacy 🔒 Block bookings`);
+    return ids.length;
+  } catch (err) {
+    console.warn('[iCal cleanup] failed:', err.message);
+    return 0;
+  }
+}
+
 async function syncAll(req, res) {
   try {
+    await cleanupLegacyBlockBookings();
     const sources = await query('SELECT * FROM ical_sources');
     const results = [];
 
