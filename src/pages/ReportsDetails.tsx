@@ -274,8 +274,8 @@ export default function ReportsDetails() {
                           </TableCell>
                           <TableCell>
                             <span className="inline-flex items-center gap-1">
-                              {it.category === 'room' ? <BedDouble className="h-3.5 w-3.5" /> : <Bike className="h-3.5 w-3.5" />}
-                              {it.category === 'room' ? 'Phòng' : 'Xe máy'}
+                              {it.category === 'motorbike' ? <Bike className="h-3.5 w-3.5" /> : <BedDouble className="h-3.5 w-3.5" />}
+                              {CAT_LABEL[it.category] || it.category}
                             </span>
                           </TableCell>
                           <TableCell className="font-medium">{it.itemName || '—'}</TableCell>
