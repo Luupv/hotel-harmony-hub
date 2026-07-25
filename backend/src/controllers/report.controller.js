@@ -378,14 +378,14 @@ async function getRevenueDetails(req, res) {
       (depositMotorbikesByBooking[b.id] || []).forEach(m => {
         if ((Number(m.deposit) || 0) > 0) noteParts.push(`xe ${m.item_name || ''}`.trim());
       });
-      const note = noteParts.length ? ` (cọc: ${noteParts.join(' + ')})` : '';
+      const label = noteParts.length ? `Cọc ${noteParts.join(' + ')}` : 'Cọc';
 
       depositRows.push({
         bookingId: b.id, guestName: b.guest_name, guestPhone: b.guest_phone,
         checkInDate: b.check_in_date, checkOutDate: b.check_out_date, status: b.status,
         date: dateStr, type: 'deposit',
         category: 'bill',
-        itemName: `Bill phòng ${b.main_room_name || ''}${note}`.trim(),
+        itemName: label,
         amount: totalDeposit,
         isDetail: false,
       });
@@ -477,7 +477,10 @@ async function getRevenueDetails(req, res) {
         const net = it.amount - applied;
         depositLeft -= applied;
         if (net > 0) {
-          remainingRows.push({ ...common, category: it.category, itemName: it.label, amount: net, isDetail: true });
+          const label = applied > 0
+            ? `${it.label} (đã trừ cọc ${applied.toLocaleString('vi-VN')}đ / ${it.amount.toLocaleString('vi-VN')}đ)`
+            : it.label;
+          remainingRows.push({ ...common, category: it.category, itemName: label, amount: net, isDetail: true });
         }
       }
     }
