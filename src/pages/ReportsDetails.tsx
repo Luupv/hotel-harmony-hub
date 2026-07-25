@@ -43,6 +43,7 @@ export default function ReportsDetails() {
   const [filterType, setFilterType] = useState<FilterType>('all');
   const [filterCat, setFilterCat] = useState<FilterCat>('all');
   const [search, setSearch] = useState('');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [data, setData] = useState<Awaited<ReturnType<typeof reportsApi.getRevenueDetails>>['data'] | null>(null);
   const [loading, setLoading] = useState(true);
 
