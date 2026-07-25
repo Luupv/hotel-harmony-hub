@@ -335,6 +335,39 @@ async function deleteSource(req, res) {
 
 // ============ Core sync logic (shared by syncAll and syncOne) ============
 
+// Đảm bảo cột lưu trạng thái lỗi tồn tại (idempotent, chạy 1 lần / process).
+let _syncCols = null;
+async function ensureSyncStatusColumns() {
+  if (_syncCols) return _syncCols;
+  _syncCols = (async () => {
+    for (const stmt of [
+      "ALTER TABLE ical_sources ADD COLUMN last_error TEXT NULL",
+      "ALTER TABLE ical_sources ADD COLUMN last_error_at DATETIME NULL",
+    ]) {
+      try { await query(stmt); }
+      catch (e) {
+        // MySQL: ER_DUP_FIELDNAME khi cột đã tồn tại → bỏ qua.
+        if (e && (e.code === 'ER_DUP_FIELDNAME' || /Duplicate column/i.test(e.message || ''))) continue;
+        console.warn('[iCal migrate]', stmt, '→', e.message);
+      }
+    }
+  })();
+  return _syncCols;
+}
+
+async function recordSyncError(sourceId, err) {
+  try {
+    await ensureSyncStatusColumns();
+    const msg = (err && (err.message || String(err))).slice(0, 500);
+    await query(
+      'UPDATE ical_sources SET last_error = ?, last_error_at = NOW() WHERE id = ?',
+      [msg, sourceId]
+    );
+  } catch (e) {
+    console.warn('[iCal] recordSyncError failed:', e.message);
+  }
+}
+
 async function syncSource(source) {
   const response = await fetch(source.ical_url, {
     headers: { 'User-Agent': 'ThanhNhaHouse/1.0' },
@@ -523,8 +556,12 @@ async function syncSource(source) {
     }
   }
 
-  // Update last synced
-  await query('UPDATE ical_sources SET last_synced_at = NOW() WHERE id = ?', [source.id]);
+  // Update last synced + clear last error (nếu có).
+  await ensureSyncStatusColumns();
+  await query(
+    'UPDATE ical_sources SET last_synced_at = NOW(), last_error = NULL, last_error_at = NULL WHERE id = ?',
+    [source.id]
+  );
 
   return { imported, totalEvents: events.length };
 }
