@@ -90,7 +90,7 @@ export default function ReportsDetails() {
     const rows = filtered.map(it => [
       it.date,
       it.type === 'deposit' ? 'Cọc' : 'Còn lại',
-      it.category === 'room' ? 'Phòng' : 'Xe máy',
+      CAT_LABEL[it.category] || it.category,
       it.itemName || '',
       it.guestName || '',
       it.guestPhone || '',
