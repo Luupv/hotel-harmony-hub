@@ -491,7 +491,7 @@ export const reportsApi = {
       items: Array<{
         date: string;
         type: 'deposit' | 'remaining';
-        category: 'room' | 'motorbike';
+        category: 'room' | 'additional_room' | 'surcharge' | 'motorbike';
         bookingId: string;
         guestName: string;
         guestPhone: string;

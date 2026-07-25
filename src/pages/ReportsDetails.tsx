@@ -19,7 +19,14 @@ import { ArrowLeft, Download, BedDouble, Bike, Wallet, HandCoins } from 'lucide-
 
 type Mode = 'week' | 'month' | 'year' | 'pickMonth' | 'custom';
 type FilterType = 'all' | 'deposit' | 'remaining';
-type FilterCat = 'all' | 'room' | 'motorbike';
+type FilterCat = 'all' | 'room' | 'additional_room' | 'surcharge' | 'motorbike';
+
+const CAT_LABEL: Record<string, string> = {
+  room: 'Phòng chính',
+  additional_room: 'Phòng phụ',
+  surcharge: 'Phụ thu',
+  motorbike: 'Xe máy',
+};
 
 function currentMonthStr() {
   const d = new Date();
@@ -83,7 +90,7 @@ export default function ReportsDetails() {
     const rows = filtered.map(it => [
       it.date,
       it.type === 'deposit' ? 'Cọc' : 'Còn lại',
-      it.category === 'room' ? 'Phòng' : 'Xe máy',
+      CAT_LABEL[it.category] || it.category,
       it.itemName || '',
       it.guestName || '',
       it.guestPhone || '',
@@ -217,9 +224,11 @@ export default function ReportsDetails() {
                   <Select value={filterCat} onValueChange={(v) => setFilterCat(v as FilterCat)}>
                     <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">Phòng + Xe</SelectItem>
-                      <SelectItem value="room">Chỉ phòng</SelectItem>
-                      <SelectItem value="motorbike">Chỉ xe máy</SelectItem>
+                      <SelectItem value="all">Tất cả hạng mục</SelectItem>
+                      <SelectItem value="room">Phòng chính</SelectItem>
+                      <SelectItem value="additional_room">Phòng phụ</SelectItem>
+                      <SelectItem value="surcharge">Phụ thu</SelectItem>
+                      <SelectItem value="motorbike">Xe máy</SelectItem>
                     </SelectContent>
                   </Select>
                   <Input
@@ -265,8 +274,8 @@ export default function ReportsDetails() {
                           </TableCell>
                           <TableCell>
                             <span className="inline-flex items-center gap-1">
-                              {it.category === 'room' ? <BedDouble className="h-3.5 w-3.5" /> : <Bike className="h-3.5 w-3.5" />}
-                              {it.category === 'room' ? 'Phòng' : 'Xe máy'}
+                              {it.category === 'motorbike' ? <Bike className="h-3.5 w-3.5" /> : <BedDouble className="h-3.5 w-3.5" />}
+                              {CAT_LABEL[it.category] || it.category}
                             </span>
                           </TableCell>
                           <TableCell className="font-medium">{it.itemName || '—'}</TableCell>

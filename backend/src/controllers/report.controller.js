@@ -75,12 +75,17 @@ async function getRevenueReport(req, res) {
     `, [startDateStr, endDateStr]);
 
     // ============ 2. Tiền còn lại thu khi checkout ============
+    // LƯU Ý: bookings.total_amount đã cộng cả tiền xe (recalculateTotal),
+    // nên phần "còn lại phòng" phải TRỪ Σ booking_motorbikes.total_amount để không double-count.
     const remainingRoomRes = await query(`
-      SELECT COALESCE(SUM(GREATEST(total_amount - deposit, 0)), 0) AS amount,
+      SELECT COALESCE(SUM(GREATEST(
+               b.total_amount - b.deposit
+               - COALESCE((SELECT SUM(bm.total_amount) FROM booking_motorbikes bm WHERE bm.booking_id = b.id), 0)
+             , 0)), 0) AS amount,
              COUNT(*) AS bookings
-      FROM bookings
-      WHERE status = 'checked_out'
-        AND DATE(check_out_date) BETWEEN DATE(?) AND DATE(?)
+      FROM bookings b
+      WHERE b.status = 'checked_out'
+        AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
     `, [startDateStr, endDateStr]);
 
     const remainingMotoRes = await query(`
@@ -121,11 +126,15 @@ async function getRevenueReport(req, res) {
     `, [startDateStr, endDateStr]);
 
     const remainingByDate = await query(`
-      SELECT DATE(check_out_date) AS d, SUM(GREATEST(total_amount - deposit, 0)) AS amount
-      FROM bookings
-      WHERE status = 'checked_out'
-        AND DATE(check_out_date) BETWEEN DATE(?) AND DATE(?)
-      GROUP BY DATE(check_out_date)
+      SELECT DATE(b.check_out_date) AS d,
+             SUM(GREATEST(
+               b.total_amount - b.deposit
+               - COALESCE((SELECT SUM(bm.total_amount) FROM booking_motorbikes bm WHERE bm.booking_id = b.id), 0)
+             , 0)) AS amount
+      FROM bookings b
+      WHERE b.status = 'checked_out'
+        AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
+      GROUP BY DATE(b.check_out_date)
     `, [startDateStr, endDateStr]);
 
     const remainingMotoByDate = await query(`
@@ -171,7 +180,11 @@ async function getRevenueReport(req, res) {
         + SUM(CASE
               WHEN b.status = 'checked_out'
                    AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
-              THEN GREATEST(b.total_amount - b.deposit, 0) ELSE 0 END) AS revenue,
+              THEN GREATEST(
+                     b.total_amount - b.deposit
+                     - COALESCE((SELECT SUM(bm.total_amount) FROM booking_motorbikes bm WHERE bm.booking_id = b.id), 0)
+                   , 0)
+              ELSE 0 END) AS revenue,
         SUM(CASE
               WHEN b.status = 'checked_out'
                    AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
@@ -345,20 +358,84 @@ async function getRevenueDetails(req, res) {
       ORDER BY b.created_at DESC
     `, [s, e]);
 
-    // Còn lại phòng theo check_out_date
-    const remainingRoom = await query(`
-      SELECT b.id AS booking_id, b.guest_name, b.guest_phone,
-             r.room_number AS item_name,
-             GREATEST(b.total_amount - b.deposit, 0) AS amount,
-             DATE(b.check_out_date) AS date,
-             b.check_in_date, b.check_out_date, b.status
+    // Booking đã checkout trong kỳ → tách còn lại theo: phòng chính, phòng phụ, phụ thu.
+    // (Xe máy tính riêng ở dưới, KHÔNG lẫn vào để tránh double-count.)
+    const checkedOutBookings = await query(`
+      SELECT b.id, b.guest_name, b.guest_phone,
+             b.room_price, b.deposit, b.total_amount,
+             b.check_in_date, b.check_out_date, b.status,
+             r.room_number AS main_room_name,
+             DATE(b.check_out_date) AS date
       FROM bookings b
       LEFT JOIN rooms r ON b.room_id = r.id
       WHERE b.status = 'checked_out'
         AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
-        AND GREATEST(b.total_amount - b.deposit, 0) > 0
       ORDER BY b.check_out_date DESC
     `, [s, e]);
+
+    const bookingIds = checkedOutBookings.map(b => b.id);
+    let addlRoomsByBooking = {};
+    let surchargesByBooking = {};
+    if (bookingIds.length > 0) {
+      const placeholders = bookingIds.map(() => '?').join(',');
+      const addlRows = await query(
+        `SELECT br.booking_id, br.room_price, r.room_number
+         FROM booking_rooms br LEFT JOIN rooms r ON br.room_id = r.id
+         WHERE br.booking_id IN (${placeholders})`, bookingIds
+      );
+      addlRows.forEach(row => {
+        (addlRoomsByBooking[row.booking_id] ||= []).push(row);
+      });
+      const surRows = await query(
+        `SELECT booking_id, description, amount FROM surcharges
+         WHERE booking_id IN (${placeholders})`, bookingIds
+      );
+      surRows.forEach(row => {
+        (surchargesByBooking[row.booking_id] ||= []).push(row);
+      });
+    }
+
+    // Tách còn lại: cọc được trừ dần theo thứ tự phòng chính → phòng phụ → phụ thu
+    const remainingRows = [];
+    for (const b of checkedOutBookings) {
+      const dateStr = b.date instanceof Date ? fmt(b.date) : String(b.date).split('T')[0];
+      const common = {
+        bookingId: b.id, guestName: b.guest_name, guestPhone: b.guest_phone,
+        checkInDate: b.check_in_date, checkOutDate: b.check_out_date, status: b.status,
+        date: dateStr, type: 'remaining',
+      };
+      let depositLeft = Number(b.deposit) || 0;
+      const items = [
+        { category: 'room', label: b.main_room_name || 'Phòng chính', amount: Number(b.room_price) || 0 },
+        ...(addlRoomsByBooking[b.id] || []).map(r => ({
+          category: 'additional_room', label: `Phòng phụ ${r.room_number || ''}`.trim(), amount: Number(r.room_price) || 0
+        })),
+        ...(surchargesByBooking[b.id] || []).map(sc => ({
+          category: 'surcharge', label: `Phụ thu: ${sc.description || ''}`.trim(), amount: Number(sc.amount) || 0
+        })),
+      ];
+      for (const it of items) {
+        const applied = Math.min(depositLeft, it.amount);
+        const net = it.amount - applied;
+        depositLeft -= applied;
+        if (net > 0) {
+          remainingRows.push({ ...common, category: it.category, itemName: it.label, amount: net });
+        }
+      }
+    }
+
+    const mapRow = (r, type, category) => ({
+      date: r.date instanceof Date ? fmt(r.date) : String(r.date).split('T')[0],
+      type, category,
+      bookingId: r.booking_id,
+      guestName: r.guest_name,
+      guestPhone: r.guest_phone,
+      itemName: r.item_name,
+      amount: Number(r.amount) || 0,
+      checkInDate: r.check_in_date,
+      checkOutDate: r.check_out_date,
+      status: r.status,
+    });
 
     // Còn lại xe theo check_out_date
     const remainingMoto = await query(`
@@ -376,31 +453,17 @@ async function getRevenueDetails(req, res) {
       ORDER BY b.check_out_date DESC
     `, [s, e]);
 
-    const mapRow = (r, type, category) => ({
-      date: r.date instanceof Date ? fmt(r.date) : String(r.date).split('T')[0],
-      type,          // 'deposit' | 'remaining'
-      category,      // 'room' | 'motorbike'
-      bookingId: r.booking_id,
-      guestName: r.guest_name,
-      guestPhone: r.guest_phone,
-      itemName: r.item_name,
-      amount: Number(r.amount) || 0,
-      checkInDate: r.check_in_date,
-      checkOutDate: r.check_out_date,
-      status: r.status,
-    });
-
     const items = [
       ...depositRoom.map(r => mapRow(r, 'deposit', 'room')),
       ...depositMoto.map(r => mapRow(r, 'deposit', 'motorbike')),
-      ...remainingRoom.map(r => mapRow(r, 'remaining', 'room')),
+      ...remainingRows,
       ...remainingMoto.map(r => mapRow(r, 'remaining', 'motorbike')),
     ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 
     const totals = items.reduce((acc, it) => {
       acc.total += it.amount;
       if (it.type === 'deposit') acc.deposit += it.amount; else acc.remaining += it.amount;
-      if (it.category === 'room') acc.room += it.amount; else acc.motorbike += it.amount;
+      if (it.category === 'motorbike') acc.motorbike += it.amount; else acc.room += it.amount;
       return acc;
     }, { total: 0, deposit: 0, remaining: 0, room: 0, motorbike: 0 });
 
