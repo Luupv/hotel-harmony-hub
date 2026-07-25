@@ -1,76 +1,55 @@
-## Mục tiêu
 
-Cho phép nhân viên **check-in** và **check-out** ngay cả khi backend chết hoặc mất mạng. Thao tác được lưu vào hàng đợi trên máy, tự động gửi lên server khi có mạng lại. Nếu 2 người cùng thao tác 1 booking offline → **bản đồng bộ lên trước thắng**, bản sau bị bỏ qua kèm thông báo.
+# Cải tiến logic iCal — Xử lý CLOSED events từ Booking.com
 
-Phạm vi giai đoạn này: **chỉ check-in / check-out**. Tạo booking mới, đổi phòng, sửa giá vẫn cần online (sẽ làm sau).
+## Vấn đề hiện tại
 
-## Trải nghiệm người dùng
+Booking.com iCal export **mọi** thứ (booking thật + block do chủ tự chặn) dưới cùng một summary `CLOSED - Not available` — không thể phân biệt từ feed. Hệ quả:
+- Tạo loạt "🔒 Block Booking.com" trong bảng `bookings` → làm nhiễu danh sách booking / báo cáo doanh thu.
+- Nhân viên không có chỗ để nhập tên khách / SĐT / giá thật khi khách check-in.
+- Không rõ đâu là "khoá lịch trống" đâu là "khách sắp đến".
 
-- Ấn "Check-in" hoặc "Check-out" khi offline → toast xanh **"Đã lưu tạm, sẽ đồng bộ khi có mạng"**. Trạng thái booking đổi ngay trên UI (optimistic).
-- Banner đầu trang hiện **"Đang có N thay đổi chờ đồng bộ"** kèm nút **"Đồng bộ ngay"**.
-- Khi có mạng lại → tự flush trong nền, banner biến mất, toast **"Đã đồng bộ N thao tác"**.
-- Nếu backend từ chối (ví dụ đồng nghiệp đã check-in trước) → toast cam **"Booking #XXX đã được xử lý trước đó, thao tác của bạn bị bỏ qua"**, xoá khỏi queue.
+## Hướng giải quyết
 
-## Thay đổi kỹ thuật
+Tách rõ 2 loại: **Block OTA** (chỉ để chặn lịch chéo) và **Booking thật** (có doanh thu, có thông tin khách).
 
-**1. `src/lib/offline/queue.ts` (mới)**
-- `enqueueMutation({ endpoint, method, kind, bookingId })` — ghi vào bảng `mutations` (Dexie đã có sẵn).
-- `listPending()`, `pendingCount()`, `subscribe(cb)` — cho UI.
-- `flushQueue()` — chạy tuần tự theo `createdAt` tăng dần (đảm bảo thứ tự = "first wins"). Với mỗi mutation:
-  - Gọi endpoint thật qua fetch trực tiếp.
-  - Thành công (2xx) → xoá khỏi queue, cập nhật cache booking từ response.
-  - 400/409 (booking đã ở trạng thái khác) → coi là **xung đột đã giải quyết**, xoá khỏi queue, phát event conflict.
-  - 401 → dừng flush (token hỏng), giữ nguyên queue.
-  - Lỗi mạng → tăng `attempts`, dừng flush, thử lại lần sau.
-- `startAutoFlush()` — chạy khi:
-  - `window` event `online` fire.
-  - App boot xong (sau khi có token).
-  - Mỗi 30 giây khi đang online và queue > 0.
+### 1. Backend — Sync
 
-**2. `src/lib/offline/cache.ts` — thêm 2 helper**
-- `patchBookingStatus(id, status, extra)` — cập nhật booking trong cache của `/bookings/:id`, `/bookings*`, `/dashboard/today`, `/dashboard/stats` để UI phản ánh ngay.
+- Với event từ Booking.com có summary `CLOSED - Not available` (hoặc các block-keywords): **KHÔNG** tạo record trong bảng `bookings`. Chỉ ghi vào `external_bookings` — đủ để `exportRoomCalendar` chặn OTA khác qua feed.
+- Với event có tên khách rõ ràng (Airbnb, Agoda thường có): tạo booking như hiện tại.
+- Thêm cột mới `external_bookings.is_manual_booking` (default 0). Khi nhân viên convert 1 block thành booking thật (bước 3), set = 1 để lần sync sau không đụng vào.
 
-**3. `src/lib/db.ts` — sửa `apiRequest`**
-- Thêm whitelist các endpoint hỗ trợ offline:
-  - `POST /bookings/:id/check-in`
-  - `POST /bookings/:id/check-out`
-- Với các endpoint này, khi `navigator.onLine === false` **hoặc** fetch fail (timeout/mạng):
-  - Enqueue mutation.
-  - Patch cache local (status = `checked_in` / `checked_out`, timestamp = now).
-  - Trả `{ data: <bản patch>, error: null, queued: true }` để UI xử lý như thành công.
-- Các mutation khác (create/update/delete) khi offline vẫn trả lỗi như hiện tại.
+### 2. Backend — Export iCal
 
-**4. `src/components/OfflineBanner.tsx`**
-- Đăng ký `subscribe` để cập nhật số pending realtime (bỏ polling 5s).
-- Thêm nút **"Đồng bộ ngay"** khi online + pending > 0.
+Giữ nguyên: `exportRoomCalendar` đã UNION cả `bookings` + `external_bookings` → block vẫn được chặn chéo trên các OTA khác.
 
-**5. `src/App.tsx`**
-- Gọi `startAutoFlush()` 1 lần sau khi mount.
-- Đăng ký listener toast xung đột (dùng `sonner` đã có).
+### 3. Frontend — Trang OTA / Lịch phòng
 
-**6. `src/main.tsx` hoặc App**
-- Không cần đổi service worker — logic offline hoàn toàn ở tầng JS, không phụ thuộc SW.
+- **Danh sách "Block OTA chưa xử lý"**: hiển thị các `external_bookings` chưa link booking thật, mỗi row có nút **"Chuyển thành booking"**.
+- Nút mở dialog nhập nhanh: tên khách, SĐT, giá phòng, cọc, ghi chú. Ngày check-in/out prefill từ external_booking, cho phép chỉnh.
+- Submit → tạo `bookings` mới (status `pending`), link `external_bookings.booking_id`, set `is_manual_booking=1`, set `manual_edited=1`.
+- Trên **lịch phòng** (calendar view): 2 màu khác nhau — block OTA (xám mờ có icon 🔒) vs booking thật (màu chính). Block OTA click được → mở dialog convert luôn.
 
-## Luật "First wins" — vì sao đủ an toàn
+### 4. Backfill
 
-Backend hiện tại **đã** enforce:
-- Check-in: `WHERE status='pending'` → nếu ai đó check-in trước, booking đã sang `checked_in`, request sau nhận 400 "không ở trạng thái chờ".
-- Check-out: tương tự chỉ chấp nhận từ `checked_in`.
+Migration một lần: xoá các booking `guest_name LIKE '🔒 Block %'` chưa có ai sửa (`manual_edited=0`, `total_amount=0`) và unlink khỏi `external_bookings` → dữ liệu sạch lại từ đầu.
 
-Nên khi flush queue tuần tự, người đầu tiên push lên sẽ thắng. Người thứ hai nhận 400 → coi là "đã có người xử lý", bỏ mutation, không cần merge logic phức tạp.
+## Technical details
 
-## Ngoài phạm vi (làm sau)
+**Files sẽ đổi:**
+- `backend/src/db/migrations/` — thêm migration: cột `is_manual_booking BOOLEAN DEFAULT 0` trên `external_bookings`, backfill xoá block bookings cũ.
+- `backend/src/controllers/ical.controller.js` — sửa `syncSource`: nhánh `isBlockEvent(summary)` chỉ ghi `external_bookings`, không insert `bookings`. Bỏ nhánh backfill tạo booking cho block. Hàm `resolveGuestName` không cần trả `🔒 Block ...` nữa.
+- `backend/src/controllers/ical.controller.js` — thêm endpoint `POST /api/ical/external/:extId/convert` → tạo booking từ external_booking, set flags.
+- `backend/src/routes/ical.routes.js` — mount route mới.
+- `src/api/ical.ts` (hoặc file API client tương ứng) — thêm hàm `convertExternalBooking(extId, payload)`.
+- `src/pages/OtaSync.tsx` (hoặc trang OTA hiện có) — thêm section "Block OTA chưa xử lý" + nút convert.
+- Dialog convert: có thể tái sử dụng dialog tạo booking hiện có, hoặc tạo `ConvertBlockDialog.tsx` gọn.
+- `src/pages/Rooms.tsx` / component calendar (nếu có) — style block khác booking thật, click block → mở dialog convert.
 
-- Tạo booking mới offline (cần sinh `tempId` và remap khi sync).
-- Đổi phòng offline (phụ thuộc kiểm tra xung đột phải chạy trên server).
-- Sửa giá / thêm surcharge offline.
-- Conflict resolution có UI cho user chọn (hiện tại chỉ thông báo).
+**Không đổi:**
+- Logic export iCal (`exportRoomCalendar`), auto-lock maintenance, khóa lễ, bảo vệ manual_edited khi sync — đã đúng.
+- Cross-OTA blocking vẫn hoạt động vì `external_bookings` được include trong export.
 
-## Kiểm thử
+## Ngoài phạm vi
 
-Sau khi cài, test trên server production:
-1. Login khi online, xem 1 booking pending để cache load về.
-2. `pm2 stop all` trên VPS.
-3. Ấn Check-in → thấy toast "Đã lưu tạm", trạng thái đổi trên UI.
-4. `pm2 start all` → trong 30s banner biến mất, mở lại booking thấy status đã đồng bộ trên DB.
-5. Test xung đột: mở 2 máy cùng offline, cùng check-in 1 booking, bật mạng cả 2 → máy sync trước thắng, máy sau nhận toast xung đột.
+- Không tích hợp API thật của Booking.com/Channel Manager (đã trao đổi ở tin trước — không khả thi).
+- Không đổi UI báo cáo doanh thu (sau khi tách xong, block không còn nằm trong `bookings` nên báo cáo tự chuẩn).
