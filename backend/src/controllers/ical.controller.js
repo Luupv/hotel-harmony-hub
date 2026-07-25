@@ -272,6 +272,7 @@ async function exportRoomCalendar(req, res) {
 
 async function getSources(req, res) {
   try {
+    await ensureSyncStatusColumns();
     const { roomId } = req.query;
     let sql = `SELECT s.*, r.room_number FROM ical_sources s
                LEFT JOIN rooms r ON s.room_id = r.id`;
