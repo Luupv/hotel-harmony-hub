@@ -272,6 +272,7 @@ async function exportRoomCalendar(req, res) {
 
 async function getSources(req, res) {
   try {
+    await ensureSyncStatusColumns();
     const { roomId } = req.query;
     let sql = `SELECT s.*, r.room_number FROM ical_sources s
                LEFT JOIN rooms r ON s.room_id = r.id`;
@@ -334,6 +335,39 @@ async function deleteSource(req, res) {
 }
 
 // ============ Core sync logic (shared by syncAll and syncOne) ============
+
+// Đảm bảo cột lưu trạng thái lỗi tồn tại (idempotent, chạy 1 lần / process).
+let _syncCols = null;
+async function ensureSyncStatusColumns() {
+  if (_syncCols) return _syncCols;
+  _syncCols = (async () => {
+    for (const stmt of [
+      "ALTER TABLE ical_sources ADD COLUMN last_error TEXT NULL",
+      "ALTER TABLE ical_sources ADD COLUMN last_error_at DATETIME NULL",
+    ]) {
+      try { await query(stmt); }
+      catch (e) {
+        // MySQL: ER_DUP_FIELDNAME khi cột đã tồn tại → bỏ qua.
+        if (e && (e.code === 'ER_DUP_FIELDNAME' || /Duplicate column/i.test(e.message || ''))) continue;
+        console.warn('[iCal migrate]', stmt, '→', e.message);
+      }
+    }
+  })();
+  return _syncCols;
+}
+
+async function recordSyncError(sourceId, err) {
+  try {
+    await ensureSyncStatusColumns();
+    const msg = (err && (err.message || String(err))).slice(0, 500);
+    await query(
+      'UPDATE ical_sources SET last_error = ?, last_error_at = NOW() WHERE id = ?',
+      [msg, sourceId]
+    );
+  } catch (e) {
+    console.warn('[iCal] recordSyncError failed:', e.message);
+  }
+}
 
 async function syncSource(source) {
   const response = await fetch(source.ical_url, {
@@ -523,8 +557,12 @@ async function syncSource(source) {
     }
   }
 
-  // Update last synced
-  await query('UPDATE ical_sources SET last_synced_at = NOW() WHERE id = ?', [source.id]);
+  // Update last synced + clear last error (nếu có).
+  await ensureSyncStatusColumns();
+  await query(
+    'UPDATE ical_sources SET last_synced_at = NOW(), last_error = NULL, last_error_at = NULL WHERE id = ?',
+    [source.id]
+  );
 
   return { imported, totalEvents: events.length };
 }
@@ -567,6 +605,7 @@ async function cleanupLegacyBlockBookings() {
 
 async function syncAll(req, res) {
   try {
+    await ensureSyncStatusColumns();
     await cleanupLegacyBlockBookings();
     const sources = await query('SELECT * FROM ical_sources');
     const results = [];
@@ -576,6 +615,7 @@ async function syncAll(req, res) {
         const result = await syncSource(source);
         results.push({ sourceId: source.id, sourceName: source.source_name, roomId: source.room_id, success: true, ...result });
       } catch (err) {
+        await recordSyncError(source.id, err);
         results.push({ sourceId: source.id, sourceName: source.source_name, success: false, error: err.message });
       }
     }
@@ -591,20 +631,27 @@ async function syncAll(req, res) {
 // Sync a single source
 async function syncOne(req, res) {
   try {
+    await ensureSyncStatusColumns();
     const { id } = req.params;
     const sources = await query('SELECT * FROM ical_sources WHERE id = ?', [id]);
     if (sources.length === 0) {
       return res.status(404).json({ error: 'Không tìm thấy nguồn iCal' });
     }
 
-    const result = await syncSource(sources[0]);
-    res.json({ success: true, ...result });
-    triggerCalendarBackup();
+    try {
+      const result = await syncSource(sources[0]);
+      res.json({ success: true, ...result });
+      triggerCalendarBackup();
+    } catch (err) {
+      await recordSyncError(sources[0].id, err);
+      throw err;
+    }
   } catch (error) {
     console.error('Sync single iCal error:', error);
-    res.status(500).json({ error: 'Lỗi đồng bộ iCal' });
+    res.status(500).json({ error: error.message || 'Lỗi đồng bộ iCal' });
   }
 }
+
 
 // Get external bookings
 async function getExternalBookings(req, res) {
@@ -685,6 +732,8 @@ module.exports = {
   syncAll,
   syncOne,
   syncSource,
+  recordSyncError,
+  ensureSyncStatusColumns,
   getExternalBookings,
   attachBookingToExternal,
 };
