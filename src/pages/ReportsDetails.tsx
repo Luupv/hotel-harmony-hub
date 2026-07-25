@@ -185,7 +185,7 @@ export default function ReportsDetails() {
                 </div>
               </>
             )}
-            <Button variant="outline" size="sm" onClick={exportCsv} disabled={!filtered.length}>
+            <Button variant="outline" size="sm" onClick={exportCsv} disabled={!visibleRows.length}>
               <Download className="h-4 w-4 mr-1" />Xuất CSV
             </Button>
           </div>
