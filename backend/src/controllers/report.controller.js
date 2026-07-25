@@ -140,7 +140,8 @@ async function getRevenueReport(req, res) {
     // Merge into map: date -> { deposit, remaining }
     const map = new Map();
     const bucket = (d) => {
-      const key = new Date(d).toISOString().split('T')[0];
+      const dt = d instanceof Date ? d : new Date(d);
+      const key = fmt(dt);
       if (!map.has(key)) map.set(key, { deposit: 0, remaining: 0 });
       return map.get(key);
     };
