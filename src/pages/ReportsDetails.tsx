@@ -198,7 +198,17 @@ export default function ReportsDetails() {
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <Card className="border-l-4 border-l-primary">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm text-muted-foreground">Tổng thu</CardTitle>
+                <Sparkles className="h-4 w-4 text-primary" />
+              </CardHeader>
+              <CardContent>
+                <p className="text-xl font-bold">{formatCurrency(totals.deposit + totals.remaining)}</p>
+                <p className="text-[11px] text-muted-foreground mt-1">= Cọc trong kỳ + Còn lại (đã checkout)</p>
+              </CardContent>
+            </Card>
             <Card className="border-l-4 border-l-chart-3">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm text-muted-foreground">Cọc thu</CardTitle>
