@@ -425,14 +425,28 @@ async function syncSource(source) {
         [event.summary || null, event.checkIn, event.checkOut, source.source_name, source.id, existingExt.id]
       );
 
-      // If event is non-bookable, ensure linked booking is removed/cancelled
+      // Nếu event là BLOCK (CLOSED - Not available, ...):
+      //  - Nếu chưa có booking liên kết → giữ nguyên (chỉ block qua external_bookings)
+      //  - Nếu ĐÃ có booking do nhân viên attach/chỉnh sửa tay → GIỮ NGUYÊN booking đó
+      //    (không cancel, không unlink) để bảo toàn thông tin khách đã nhập.
+      //  - Nếu booking liên kết là loại auto-created cũ (chưa ai đụng) → cancel và unlink.
       if (!canCreateBooking) {
         if (existingExt.booking_id) {
-          await query("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [existingExt.booking_id]);
-          await query('UPDATE external_bookings SET booking_id = NULL WHERE id = ?', [existingExt.id]);
+          const manual = await isManuallyAttached(existingExt.booking_id);
+          if (manual) {
+            // Chỉ đồng bộ lại ngày, giữ toàn bộ thông tin khác.
+            await query(
+              `UPDATE bookings SET check_in_date = ?, check_out_date = ?, manual_edited = 1, updated_at = NOW()
+               WHERE id = ? AND status != 'cancelled'`,
+              [event.checkIn, event.checkOut, existingExt.booking_id]
+            );
+          } else {
+            await query("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [existingExt.booking_id]);
+            await query('UPDATE external_bookings SET booking_id = NULL WHERE id = ?', [existingExt.id]);
+          }
         }
       } else if (!existingExt.booking_id) {
-        // Backfill case: external booking existed but chưa có booking_id
+        // Event có tên khách rõ ràng (Airbnb/Agoda) mà chưa có booking → tạo mới.
         const bookingId = uuidv4();
         await query(
           `INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date, check_in_time, check_out_time, status, room_price, deposit, total_amount, notes)
@@ -441,11 +455,7 @@ async function syncSource(source) {
         );
         await query('UPDATE external_bookings SET booking_id = ? WHERE id = ?', [bookingId, existingExt.id]);
       } else {
-        // Bug fix: booking đã tồn tại (do sync trước hoặc do nhân viên đính kèm/chỉnh sửa)
-        // KHÔNG bao giờ ghi đè guest_name / guest_phone / notes / giá — chỉ đồng bộ lại NGÀY
-        // theo OTA. Điều này tránh trường hợp nhân viên sửa thông tin xong bị đợt sync sau xoá.
-        // Đồng thời tự động đánh dấu manual_edited=1 nếu phát hiện dữ liệu đã được cá nhân hoá
-        // (tên/SĐT khác giá trị mặc định của OTA) để lịch sử được minh bạch.
+        // Booking đã tồn tại — bảo vệ thông tin nhân viên đã sửa. Chỉ đồng bộ lại ngày.
         const linked = await query(
           "SELECT guest_name, guest_phone, manual_edited FROM bookings WHERE id = ? AND status != 'cancelled'",
           [existingExt.booking_id]
@@ -459,7 +469,6 @@ async function syncSource(source) {
             (cur.guest_phone && cur.guest_phone !== 'OTA' && cur.guest_phone !== (event.phoneLast4 || 'OTA'));
 
           if (looksEdited) {
-            // Bảo toàn thông tin nhân viên đã sửa; đảm bảo manual_edited=1 cho lần sau.
             await query(
               `UPDATE bookings SET check_in_date = ?, check_out_date = ?, manual_edited = 1, updated_at = NOW()
                WHERE id = ? AND status != 'cancelled'`,
@@ -475,11 +484,11 @@ async function syncSource(source) {
         }
       }
     } else {
-      // New event: always save external_booking for room blocking
+      // Event mới hoàn toàn: luôn lưu external_booking để chặn phòng.
       const extId = uuidv4();
       let bookingId = null;
 
-      // Create internal booking only for bookable events
+      // Chỉ tạo booking nội bộ cho event có khách thật (không phải CLOSED/block).
       if (canCreateBooking) {
         bookingId = uuidv4();
         await query(
@@ -498,12 +507,17 @@ async function syncSource(source) {
     imported++;
   }
 
-  // Remove external_bookings (and cancel linked bookings) for events no longer in the feed
+  // Dọn dẹp external_bookings không còn trong feed. Nếu booking liên kết đã được
+  // nhân viên chỉnh sửa tay → GIỮ LẠI booking (chỉ unlink và xoá external), tránh
+  // mất dữ liệu khách khi OTA đột ngột remove event.
   const allExisting = await query('SELECT id, ical_uid, booking_id FROM external_bookings WHERE ical_source_id = ?', [source.id]);
   for (const eb of allExisting) {
     if (!feedUids.has(eb.ical_uid)) {
       if (eb.booking_id) {
-        await query("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [eb.booking_id]);
+        const manual = await isManuallyAttached(eb.booking_id);
+        if (!manual) {
+          await query("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [eb.booking_id]);
+        }
       }
       await query('DELETE FROM external_bookings WHERE id = ?', [eb.id]);
     }
