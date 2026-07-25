@@ -441,22 +441,43 @@ export const dashboardApi = {
 };
 
 // ============ Reports API ============
+export interface RevenueReportParams {
+  period?: 'week' | 'month' | 'year' | 'custom';
+  month?: string; // 'YYYY-MM'
+  startDate?: string; // 'YYYY-MM-DD'
+  endDate?: string; // 'YYYY-MM-DD'
+}
+
 export const reportsApi = {
-  getRevenue: (period: 'week' | 'month' | 'year' = 'month') =>
-    apiRequest<{
+  getRevenue: (params: RevenueReportParams | 'week' | 'month' | 'year' = 'month') => {
+    const p: RevenueReportParams = typeof params === 'string' ? { period: params } : params;
+    const q = new URLSearchParams();
+    if (p.period) q.set('period', p.period);
+    if (p.month) q.set('month', p.month);
+    if (p.startDate) q.set('startDate', p.startDate);
+    if (p.endDate) q.set('endDate', p.endDate);
+    return apiRequest<{
       period: string;
       startDate: string;
       endDate: string;
       summary: {
         totalRevenue: number;
+        totalDeposit: number;
+        totalRemaining: number;
+        depositRoom: number;
+        depositMoto: number;
+        remainingRoom: number;
+        remainingMoto: number;
         totalBookings: number;
+        totalNewBookings: number;
         occupancyRate: number;
         avgRevenuePerBooking: number;
       };
-      chartData: Array<{ date: string; revenue: number; bookings: number }>;
+      chartData: Array<{ date: string; rawDate: string; deposit: number; remaining: number; revenue: number }>;
       roomStats: Array<{ name: string; bookings: number; revenue: number }>;
       motorbikeStats: Array<{ name: string; rentals: number; revenue: number }>;
-    }>(`/reports/revenue?period=${period}`),
+    }>(`/reports/revenue?${q.toString()}`);
+  },
 };
 
 // ============ Price Presets API ============
