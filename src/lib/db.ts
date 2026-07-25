@@ -478,6 +478,31 @@ export const reportsApi = {
       motorbikeStats: Array<{ name: string; rentals: number; revenue: number }>;
     }>(`/reports/revenue?${q.toString()}`);
   },
+  getRevenueDetails: (params: RevenueReportParams = { period: 'month' }) => {
+    const q = new URLSearchParams();
+    if (params.period) q.set('period', params.period);
+    if (params.month) q.set('month', params.month);
+    if (params.startDate) q.set('startDate', params.startDate);
+    if (params.endDate) q.set('endDate', params.endDate);
+    return apiRequest<{
+      startDate: string;
+      endDate: string;
+      totals: { total: number; deposit: number; remaining: number; room: number; motorbike: number };
+      items: Array<{
+        date: string;
+        type: 'deposit' | 'remaining';
+        category: 'room' | 'motorbike';
+        bookingId: string;
+        guestName: string;
+        guestPhone: string;
+        itemName: string;
+        amount: number;
+        checkInDate: string;
+        checkOutDate: string;
+        status: string;
+      }>;
+    }>(`/reports/revenue-details?${q.toString()}`);
+  },
 };
 
 // ============ Price Presets API ============

@@ -26,6 +26,7 @@ const BookingNew = lazy(() => import("./pages/BookingNew"));
 const BookingDetail = lazy(() => import("./pages/BookingDetail"));
 const Staff = lazy(() => import("./pages/Staff"));
 const Reports = lazy(() => import("./pages/Reports"));
+const ReportsDetails = lazy(() => import("./pages/ReportsDetails"));
 const PriceSettings = lazy(() => import("./pages/PriceSettings"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const ICalSync = lazy(() => import("./pages/ICalSync"));
@@ -134,6 +135,7 @@ const App = () => {
                     <Route path="/bookings/:id" element={<BookingDetail />} />
                     <Route path="/staff" element={<RequireAdmin><Staff /></RequireAdmin>} />
                     <Route path="/reports" element={<RequireAdmin><Reports /></RequireAdmin>} />
+                    <Route path="/reports/details" element={<RequireAdmin><ReportsDetails /></RequireAdmin>} />
                     <Route path="/price-settings" element={<RequireAdmin><PriceSettings /></RequireAdmin>} />
                     <Route path="/ical-sync" element={<RequireAdmin><ICalSync /></RequireAdmin>} />
                     <Route path="/room-optimization" element={<RequireAdmin><RoomOptimization /></RequireAdmin>} />
