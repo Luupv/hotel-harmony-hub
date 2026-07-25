@@ -45,8 +45,15 @@ async function getRevenueReport(req, res) {
       }
     }
 
-    const startDateStr = startDate.toISOString().split('T')[0];
-    const endDateStr = endDate.toISOString().split('T')[0];
+    // Format theo LOCAL time (tránh lệch 1 ngày do timezone khi dùng toISOString)
+    const fmt = (d) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+    const startDateStr = fmt(startDate);
+    const endDateStr = fmt(endDate);
 
     // ============ 1. Tiền cọc thu trong kỳ (theo created_at) ============
     const depositRoomRes = await query(`
