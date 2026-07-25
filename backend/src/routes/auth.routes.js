@@ -3,11 +3,20 @@ const { body } = require('express-validator');
 const authController = require('../controllers/auth.controller');
 const { validate } = require('../middleware/validate.middleware');
 const { authenticate } = require('../middleware/auth.middleware');
+const { rateLimit } = require('../middleware/rateLimit.middleware');
 
 const router = express.Router();
 
+// Chống brute force: tối đa 8 lần thử/phút cho mỗi IP+username.
+const loginLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 8,
+  keyGenerator: (req) => `login:${req.ip}:${(req.body && req.body.username) || ''}`.toLowerCase(),
+  message: 'Bạn thử đăng nhập quá nhiều lần. Vui lòng đợi 1 phút rồi thử lại.',
+});
+
 // POST /api/auth/login
-router.post('/login', [
+router.post('/login', loginLimiter, [
   body('username').trim().notEmpty().withMessage('Tên đăng nhập không được để trống'),
   body('password').notEmpty().withMessage('Mật khẩu không được để trống'),
   validate
