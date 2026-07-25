@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { reportsApi, type RevenueReportParams } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
@@ -15,7 +15,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { formatCurrency } from '@/lib/constants';
-import { ArrowLeft, Download, BedDouble, Bike, Wallet, HandCoins } from 'lucide-react';
+import { ArrowLeft, Download, BedDouble, Bike, Wallet, HandCoins, ChevronDown, ChevronRight, Plus, Sparkles } from 'lucide-react';
 
 type Mode = 'week' | 'month' | 'year' | 'pickMonth' | 'custom';
 type FilterType = 'all' | 'deposit' | 'remaining';
@@ -43,6 +43,7 @@ export default function ReportsDetails() {
   const [filterType, setFilterType] = useState<FilterType>('all');
   const [filterCat, setFilterCat] = useState<FilterCat>('all');
   const [search, setSearch] = useState('');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [data, setData] = useState<Awaited<ReturnType<typeof reportsApi.getRevenueDetails>>['data'] | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -81,6 +82,25 @@ export default function ReportsDetails() {
       (!s || it.guestName?.toLowerCase().includes(s) || it.guestPhone?.toLowerCase().includes(s) || it.itemName?.toLowerCase().includes(s))
     );
   }, [data, filterType, filterCat, search]);
+
+  // Group children (motorbike / surcharge / additional_room) under the main booking row.
+  // A "primary" row is category === 'room' (both deposit and remaining lands here).
+  // If user explicitly filters by a child category, we render flat (no grouping).
+  const flatMode = filterCat !== 'all' && filterCat !== 'room';
+  const primaryRows = useMemo(
+    () => flatMode ? filtered : filtered.filter(it => it.category === 'room'),
+    [filtered, flatMode]
+  );
+  const childrenByKey = useMemo(() => {
+    const map: Record<string, typeof filtered> = {};
+    if (flatMode) return map;
+    for (const it of filtered) {
+      if (it.category === 'room') continue;
+      const key = `${it.bookingId}::${it.type}`;
+      (map[key] ||= []).push(it);
+    }
+    return map;
+  }, [filtered, flatMode]);
 
   const filteredTotal = filtered.reduce((sum, it) => sum + it.amount, 0);
 
@@ -251,6 +271,7 @@ export default function ReportsDetails() {
                   <Table>
                     <TableHeader>
                       <TableRow>
+                        <TableHead className="w-8"></TableHead>
                         <TableHead>Ngày ghi nhận</TableHead>
                         <TableHead>Loại</TableHead>
                         <TableHead>Hạng mục</TableHead>
@@ -262,42 +283,101 @@ export default function ReportsDetails() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filtered.map((it, i) => (
-                        <TableRow key={`${it.bookingId}-${it.type}-${it.category}-${i}`}>
-                          <TableCell className="whitespace-nowrap">
-                            {new Date(it.date).toLocaleDateString('vi-VN')}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={it.type === 'deposit' ? 'secondary' : 'default'}>
-                              {it.type === 'deposit' ? 'Cọc' : 'Còn lại'}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <span className="inline-flex items-center gap-1">
-                              {it.category === 'motorbike' ? <Bike className="h-3.5 w-3.5" /> : <BedDouble className="h-3.5 w-3.5" />}
-                              {CAT_LABEL[it.category] || it.category}
-                            </span>
-                          </TableCell>
-                          <TableCell className="font-medium">{it.itemName || '—'}</TableCell>
-                          <TableCell>
-                            <div className="text-sm">{it.guestName || '—'}</div>
-                            <div className="text-xs text-muted-foreground">{it.guestPhone || ''}</div>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                            {it.checkInDate ? new Date(it.checkInDate).toLocaleDateString('vi-VN') : '—'}
-                            {' → '}
-                            {it.checkOutDate ? new Date(it.checkOutDate).toLocaleDateString('vi-VN') : '—'}
-                          </TableCell>
-                          <TableCell className="text-right font-semibold">
-                            {formatCurrency(it.amount)}
-                          </TableCell>
-                          <TableCell>
-                            <Button asChild variant="ghost" size="sm">
-                              <Link to={`/bookings/${it.bookingId}`}>Xem</Link>
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {primaryRows.map((it, i) => {
+                        const key = `${it.bookingId}::${it.type}`;
+                        const children = childrenByKey[key] || [];
+                        const isOpen = !!expanded[key];
+                        const extrasTotal = children.reduce((s, c) => s + c.amount, 0);
+                        return (
+                          <Fragment key={`g-${key}-${i}`}>
+                            <TableRow key={`p-${key}-${i}`}>
+                              <TableCell className="p-1">
+                                {children.length > 0 ? (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7"
+                                    onClick={() => setExpanded(prev => ({ ...prev, [key]: !prev[key] }))}
+                                    title={isOpen ? 'Ẩn hạng mục phụ' : `Hiện ${children.length} hạng mục phụ`}
+                                  >
+                                    {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                  </Button>
+                                ) : null}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap">
+                                {new Date(it.date).toLocaleDateString('vi-VN')}
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={it.type === 'deposit' ? 'secondary' : 'default'}>
+                                  {it.type === 'deposit' ? 'Cọc' : 'Còn lại'}
+                                </Badge>
+                              </TableCell>
+                              <TableCell>
+                                <span className="inline-flex items-center gap-1">
+                                  {it.category === 'motorbike' ? <Bike className="h-3.5 w-3.5" /> : <BedDouble className="h-3.5 w-3.5" />}
+                                  {CAT_LABEL[it.category] || it.category}
+                                </span>
+                              </TableCell>
+                              <TableCell className="font-medium">
+                                {it.itemName || '—'}
+                                {children.length > 0 && !isOpen && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpanded(prev => ({ ...prev, [key]: true }))}
+                                    className="ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    {children.length} hạng mục phụ ({formatCurrency(extrasTotal)})
+                                  </button>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                <div className="text-sm">{it.guestName || '—'}</div>
+                                <div className="text-xs text-muted-foreground">{it.guestPhone || ''}</div>
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                {it.checkInDate ? new Date(it.checkInDate).toLocaleDateString('vi-VN') : '—'}
+                                {' → '}
+                                {it.checkOutDate ? new Date(it.checkOutDate).toLocaleDateString('vi-VN') : '—'}
+                              </TableCell>
+                              <TableCell className="text-right font-semibold">
+                                {formatCurrency(it.amount)}
+                              </TableCell>
+                              <TableCell>
+                                <Button asChild variant="ghost" size="sm">
+                                  <Link to={`/bookings/${it.bookingId}`}>Xem</Link>
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                            {isOpen && children.map((c, j) => (
+                              <TableRow key={`c-${key}-${j}`} className="bg-muted/30">
+                                <TableCell></TableCell>
+                                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                  {new Date(c.date).toLocaleDateString('vi-VN')}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant="outline" className="text-xs">
+                                    {c.type === 'deposit' ? 'Cọc' : 'Còn lại'}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                    {c.category === 'motorbike' ? <Bike className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+                                    {CAT_LABEL[c.category] || c.category}
+                                  </span>
+                                </TableCell>
+                                <TableCell className="pl-6 text-sm">↳ {c.itemName || '—'}</TableCell>
+                                <TableCell></TableCell>
+                                <TableCell></TableCell>
+                                <TableCell className="text-right text-sm">
+                                  {formatCurrency(c.amount)}
+                                </TableCell>
+                                <TableCell></TableCell>
+                              </TableRow>
+                            ))}
+                          </Fragment>
+                        );
+                      })}
                     </TableBody>
                   </Table>
                 </div>
