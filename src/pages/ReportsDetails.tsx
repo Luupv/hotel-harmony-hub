@@ -19,7 +19,14 @@ import { ArrowLeft, Download, BedDouble, Bike, Wallet, HandCoins } from 'lucide-
 
 type Mode = 'week' | 'month' | 'year' | 'pickMonth' | 'custom';
 type FilterType = 'all' | 'deposit' | 'remaining';
-type FilterCat = 'all' | 'room' | 'motorbike';
+type FilterCat = 'all' | 'room' | 'additional_room' | 'surcharge' | 'motorbike';
+
+const CAT_LABEL: Record<string, string> = {
+  room: 'Phòng chính',
+  additional_room: 'Phòng phụ',
+  surcharge: 'Phụ thu',
+  motorbike: 'Xe máy',
+};
 
 function currentMonthStr() {
   const d = new Date();
