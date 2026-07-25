@@ -224,9 +224,11 @@ export default function ReportsDetails() {
                   <Select value={filterCat} onValueChange={(v) => setFilterCat(v as FilterCat)}>
                     <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">Phòng + Xe</SelectItem>
-                      <SelectItem value="room">Chỉ phòng</SelectItem>
-                      <SelectItem value="motorbike">Chỉ xe máy</SelectItem>
+                      <SelectItem value="all">Tất cả hạng mục</SelectItem>
+                      <SelectItem value="room">Phòng chính</SelectItem>
+                      <SelectItem value="additional_room">Phòng phụ</SelectItem>
+                      <SelectItem value="surcharge">Phụ thu</SelectItem>
+                      <SelectItem value="motorbike">Xe máy</SelectItem>
                     </SelectContent>
                   </Select>
                   <Input
