@@ -9,5 +9,6 @@ router.use(requireAdmin);
 
 // GET /api/reports/revenue?period=week|month|year
 router.get('/revenue', reportController.getRevenueReport);
+router.get('/revenue-details', reportController.getRevenueDetails);
 
 module.exports = router;
