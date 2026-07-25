@@ -28,8 +28,9 @@ import {
   Legend,
 } from 'recharts';
 import { formatCurrency } from '@/lib/constants';
-import { Navigate } from 'react-router-dom';
-import { TrendingUp, Users, Percent, DollarSign, Bike, BedDouble, Wallet, HandCoins } from 'lucide-react';
+import { Link, Navigate } from 'react-router-dom';
+import { TrendingUp, Users, Percent, DollarSign, Bike, BedDouble, Wallet, HandCoins, ListChecks } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 interface ReportData {
   period: string;
@@ -167,6 +168,9 @@ export default function Reports() {
                 </div>
               </>
             )}
+            <Button asChild variant="outline" size="sm">
+              <Link to="/reports/details"><ListChecks className="h-4 w-4 mr-1" />Xem chi tiết</Link>
+            </Button>
           </div>
         </div>
       </div>
