@@ -367,37 +367,27 @@ async function getRevenueDetails(req, res) {
     const depositRows = [];
     for (const b of depositBookings) {
       const dateStr = b.date instanceof Date ? fmt(b.date) : String(b.date).split('T')[0];
-      const totalDeposit = (Number(b.deposit) || 0) + (Number(b.motorbike_deposit_total) || 0);
+      const roomDeposit = Number(b.deposit) || 0;
+      const motoDepositTotal = Number(b.motorbike_deposit_total) || 0;
+      const totalDeposit = roomDeposit + motoDepositTotal;
       if (totalDeposit <= 0) continue;
-      const common = {
+
+      // Note ngắn gọn để đối soát: cọc gồm những khoản nào.
+      const noteParts = [];
+      if (roomDeposit > 0) noteParts.push(`phòng ${b.main_room_name || ''}`.trim());
+      (depositMotorbikesByBooking[b.id] || []).forEach(m => {
+        if ((Number(m.deposit) || 0) > 0) noteParts.push(`xe ${m.item_name || ''}`.trim());
+      });
+      const note = noteParts.length ? ` (cọc: ${noteParts.join(' + ')})` : '';
+
+      depositRows.push({
         bookingId: b.id, guestName: b.guest_name, guestPhone: b.guest_phone,
         checkInDate: b.check_in_date, checkOutDate: b.check_out_date, status: b.status,
         date: dateStr, type: 'deposit',
-      };
-      depositRows.push({
-        ...common,
         category: 'bill',
-        itemName: `Bill phòng ${b.main_room_name || ''}`.trim(),
+        itemName: `Bill phòng ${b.main_room_name || ''}${note}`.trim(),
         amount: totalDeposit,
         isDetail: false,
-      });
-      if ((Number(b.deposit) || 0) > 0) {
-        depositRows.push({
-          ...common,
-          category: 'room',
-          itemName: b.main_room_name || 'Phòng chính',
-          amount: Number(b.deposit) || 0,
-          isDetail: true,
-        });
-      }
-      (depositMotorbikesByBooking[b.id] || []).forEach(m => {
-        depositRows.push({
-          ...common,
-          category: 'motorbike',
-          itemName: m.item_name || 'Xe máy',
-          amount: Number(m.deposit) || 0,
-          isDetail: true,
-        });
       });
     }
 
