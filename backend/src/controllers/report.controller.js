@@ -75,12 +75,17 @@ async function getRevenueReport(req, res) {
     `, [startDateStr, endDateStr]);
 
     // ============ 2. Tiền còn lại thu khi checkout ============
+    // LƯU Ý: bookings.total_amount đã cộng cả tiền xe (recalculateTotal),
+    // nên phần "còn lại phòng" phải TRỪ Σ booking_motorbikes.total_amount để không double-count.
     const remainingRoomRes = await query(`
-      SELECT COALESCE(SUM(GREATEST(total_amount - deposit, 0)), 0) AS amount,
+      SELECT COALESCE(SUM(GREATEST(
+               b.total_amount - b.deposit
+               - COALESCE((SELECT SUM(bm.total_amount) FROM booking_motorbikes bm WHERE bm.booking_id = b.id), 0)
+             , 0)), 0) AS amount,
              COUNT(*) AS bookings
-      FROM bookings
-      WHERE status = 'checked_out'
-        AND DATE(check_out_date) BETWEEN DATE(?) AND DATE(?)
+      FROM bookings b
+      WHERE b.status = 'checked_out'
+        AND DATE(b.check_out_date) BETWEEN DATE(?) AND DATE(?)
     `, [startDateStr, endDateStr]);
 
     const remainingMotoRes = await query(`
