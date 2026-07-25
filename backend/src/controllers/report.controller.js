@@ -45,8 +45,15 @@ async function getRevenueReport(req, res) {
       }
     }
 
-    const startDateStr = startDate.toISOString().split('T')[0];
-    const endDateStr = endDate.toISOString().split('T')[0];
+    // Format theo LOCAL time (tránh lệch 1 ngày do timezone khi dùng toISOString)
+    const fmt = (d) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+    const startDateStr = fmt(startDate);
+    const endDateStr = fmt(endDate);
 
     // ============ 1. Tiền cọc thu trong kỳ (theo created_at) ============
     const depositRoomRes = await query(`
@@ -133,7 +140,8 @@ async function getRevenueReport(req, res) {
     // Merge into map: date -> { deposit, remaining }
     const map = new Map();
     const bucket = (d) => {
-      const key = new Date(d).toISOString().split('T')[0];
+      const dt = d instanceof Date ? d : new Date(d);
+      const key = fmt(dt);
       if (!map.has(key)) map.set(key, { deposit: 0, remaining: 0 });
       return map.get(key);
     };
@@ -299,8 +307,14 @@ async function getRevenueDetails(req, res) {
       }
     }
 
-    const s = startDate.toISOString().split('T')[0];
-    const e = endDate.toISOString().split('T')[0];
+    const fmt = (d) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+    const s = fmt(startDate);
+    const e = fmt(endDate);
 
     // Cọc phòng theo created_at
     const depositRoom = await query(`
@@ -363,7 +377,7 @@ async function getRevenueDetails(req, res) {
     `, [s, e]);
 
     const mapRow = (r, type, category) => ({
-      date: r.date instanceof Date ? r.date.toISOString().split('T')[0] : String(r.date).split('T')[0],
+      date: r.date instanceof Date ? fmt(r.date) : String(r.date).split('T')[0],
       type,          // 'deposit' | 'remaining'
       category,      // 'room' | 'motorbike'
       bookingId: r.booking_id,
