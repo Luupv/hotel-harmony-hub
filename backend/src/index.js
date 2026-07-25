@@ -75,15 +75,35 @@ app.use('/api/optimization', optimizationRoutes);
 
 // 404 Handler
 app.use((req, res) => {
-  res.status(404).json({ error: 'Route not found' });
+  res.status(404).json({ error: 'Không tìm thấy đường dẫn' });
 });
 
-// Error Handler
+// Global Error Handler — chuẩn hoá lỗi qua ApiError.
+const { ApiError, normalizeError } = require('./utils/errors');
 app.use((err, req, res, next) => {
-  console.error('Error:', err);
-  res.status(err.status || 500).json({
-    error: err.message || 'Internal server error',
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
+  const isProd = process.env.NODE_ENV === 'production';
+
+  // Nếu lỗi đã là ApiError hoặc match được pattern quen thuộc → dùng thông báo an toàn.
+  const normalized = err instanceof ApiError ? err : normalizeError(err);
+
+  if (normalized) {
+    // Log chi tiết ở server, chỉ trả message thân thiện cho client.
+    if (normalized.status >= 500) {
+      console.error('[API 5xx]', req.method, req.originalUrl, err);
+    } else {
+      console.warn('[API 4xx]', req.method, req.originalUrl, normalized.message);
+    }
+    return res.status(normalized.status).json({
+      error: normalized.message,
+      ...(normalized.meta && !isProd ? { meta: normalized.meta } : {}),
+    });
+  }
+
+  // Lỗi không nhận diện được → 500 + hide stack ở prod.
+  console.error('[API 500]', req.method, req.originalUrl, err);
+  return res.status(err.status || 500).json({
+    error: isProd ? 'Đã có lỗi xảy ra, vui lòng thử lại.' : (err.message || 'Internal server error'),
+    ...(isProd ? {} : { stack: err.stack }),
   });
 });
 
