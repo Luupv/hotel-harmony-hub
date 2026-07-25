@@ -455,11 +455,11 @@ function writeCalendar_(ss, cal, syncedAt) {
         </CardContent>
       </Card>
 
-      {/* Import Sources Section */}
+      {/* Import Sources Section — tách theo từng OTA */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Download className="h-5 w-5" />Import từ OTA</CardTitle>
-          <CardDescription>Nhập link iCal từ Booking.com / Airbnb / Agoda để tự động block phòng khi có booking từ OTA</CardDescription>
+          <CardDescription>Nhập link iCal từ Booking.com / Airbnb / Agoda để tự động block phòng khi có booking từ OTA. Nguồn nào <span className="text-destructive font-medium">đỏ</span> là đang sync lỗi — hover để xem chi tiết.</CardDescription>
         </CardHeader>
         <CardContent>
           {sources.length === 0 ? (
@@ -469,30 +469,109 @@ function writeCalendar_(ss, cal, syncedAt) {
               {isAdmin && <Button className="mt-3" variant="outline" onClick={() => setIsDialogOpen(true)}>Thêm nguồn đầu tiên</Button>}
             </div>
           ) : (
-            <div className="space-y-3">
-              {sources.map(source => (
-                <div key={source.id} className="flex items-center justify-between p-3 rounded-lg border bg-card gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium">Phòng {source.room_number}</span>
-                      <Badge variant="outline">{source.source_name}</Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1 truncate">{source.ical_url}</p>
-                    <p className="text-xs text-muted-foreground">Lần sync cuối: {formatDateTime(source.last_synced_at)}</p>
-                  </div>
-                  {isAdmin && (
-                    <div className="flex gap-1 shrink-0">
-                      <Button variant="ghost" size="icon" onClick={() => handleSyncOne(source.id)} title="Đồng bộ">
-                        <RefreshCw className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="text-destructive" onClick={() => setDeleteSource(source)} title="Xóa">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+            (() => {
+              // Nhóm theo tên OTA — thứ tự cố định trước, các nguồn khác đứng sau.
+              const preferredOrder = ['Booking.com', 'Airbnb', 'Agoda'];
+              const groups = new Map<string, IcalSource[]>();
+              for (const s of sources) {
+                const key = s.source_name || 'Khác';
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key)!.push(s);
+              }
+              const tabKeys = [
+                ...preferredOrder.filter(k => groups.has(k)),
+                ...Array.from(groups.keys()).filter(k => !preferredOrder.includes(k)),
+              ];
+              const firstTab = tabKeys[0];
+
+              return (
+                <Tabs defaultValue={firstTab}>
+                  <TabsList className="flex flex-wrap h-auto">
+                    {tabKeys.map(key => {
+                      const list = groups.get(key)!;
+                      const errCount = list.filter(s => !!s.last_error).length;
+                      return (
+                        <TabsTrigger key={key} value={key} className="gap-2">
+                          <span>{key}</span>
+                          <Badge
+                            variant={errCount > 0 ? 'destructive' : 'secondary'}
+                            className="h-5 px-1.5 text-[10px]"
+                          >
+                            {errCount > 0 ? `${errCount}/${list.length}` : list.length}
+                          </Badge>
+                        </TabsTrigger>
+                      );
+                    })}
+                  </TabsList>
+
+                  <TooltipProvider delayDuration={200}>
+                    {tabKeys.map(key => (
+                      <TabsContent key={key} value={key} className="mt-4">
+                        <div className="space-y-3">
+                          {groups.get(key)!.map(source => {
+                            const hasError = !!source.last_error;
+                            return (
+                              <div
+                                key={source.id}
+                                className={
+                                  'flex items-center justify-between p-3 rounded-lg border bg-card gap-3 ' +
+                                  (hasError ? 'border-destructive bg-destructive/5' : '')
+                                }
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-medium">Phòng {source.room_number}</span>
+                                    <Badge variant="outline">{source.source_name}</Badge>
+                                    {hasError && (
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <Badge variant="destructive" className="gap-1 cursor-help">
+                                            <AlertCircle className="h-3 w-3" />
+                                            Sync lỗi
+                                          </Badge>
+                                        </TooltipTrigger>
+                                        <TooltipContent className="max-w-xs">
+                                          <p className="font-medium mb-1">Lỗi đồng bộ:</p>
+                                          <p className="text-xs break-all">{source.last_error}</p>
+                                          {source.last_error_at && (
+                                            <p className="text-xs mt-1 opacity-75">
+                                              Lúc: {formatDateTime(source.last_error_at)}
+                                            </p>
+                                          )}
+                                        </TooltipContent>
+                                      </Tooltip>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-muted-foreground mt-1 truncate">{source.ical_url}</p>
+                                  <p className="text-xs text-muted-foreground">
+                                    Lần sync cuối: {formatDateTime(source.last_synced_at)}
+                                  </p>
+                                  {hasError && (
+                                    <p className="text-xs text-destructive mt-1 line-clamp-2 break-all">
+                                      ⚠️ {source.last_error}
+                                    </p>
+                                  )}
+                                </div>
+                                {isAdmin && (
+                                  <div className="flex gap-1 shrink-0">
+                                    <Button variant="ghost" size="icon" onClick={() => handleSyncOne(source.id)} title="Đồng bộ">
+                                      <RefreshCw className="h-4 w-4" />
+                                    </Button>
+                                    <Button variant="ghost" size="icon" className="text-destructive" onClick={() => setDeleteSource(source)} title="Xóa">
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </TabsContent>
+                    ))}
+                  </TooltipProvider>
+                </Tabs>
+              );
+            })()
           )}
         </CardContent>
       </Card>
