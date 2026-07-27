@@ -640,6 +640,9 @@ function writeCalendar_(ss, cal, syncedAt) {
                                     <Button variant="ghost" size="icon" onClick={() => handleSyncOne(source.id)} title="Đồng bộ">
                                       <RefreshCw className="h-4 w-4" />
                                     </Button>
+                                    <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(source)} title="Sửa link">
+                                      <Pencil className="h-4 w-4" />
+                                    </Button>
                                     <Button variant="ghost" size="icon" className="text-destructive" onClick={() => setDeleteSource(source)} title="Xóa">
                                       <Trash2 className="h-4 w-4" />
                                     </Button>
