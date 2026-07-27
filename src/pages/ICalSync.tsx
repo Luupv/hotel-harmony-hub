@@ -351,10 +351,40 @@ function writeCalendar_(ss, cal, syncedAt) {
 
 
   const handleCopyScript = async () => {
-    await navigator.clipboard.writeText(appsScriptCode);
-    setCopiedScript(true);
-    toast({ title: 'Đã sao chép', description: 'Code Apps Script đã được sao chép' });
-    setTimeout(() => setCopiedScript(false), 2000);
+    const ok = await copyToClipboard(appsScriptCode, 'Code Apps Script');
+    if (ok) {
+      setCopiedScript(true);
+      toast({ title: 'Đã sao chép', description: 'Code Apps Script đã được sao chép' });
+      setTimeout(() => setCopiedScript(false), 2000);
+    }
+  };
+
+  const handleOpenEdit = (src: IcalSource) => {
+    setEditSource(src);
+    setEditForm({ sourceName: src.source_name, icalUrl: src.ical_url });
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editSource) return;
+    if (!editForm.icalUrl.trim() || !editForm.sourceName.trim()) {
+      toast({ variant: 'destructive', title: 'Lỗi', description: 'Vui lòng điền tên nguồn và URL' });
+      return;
+    }
+    setIsSavingEdit(true);
+    try {
+      const { error } = await icalApi.updateSource(editSource.id, {
+        sourceName: editForm.sourceName.trim(),
+        icalUrl: editForm.icalUrl.trim(),
+      });
+      if (error) throw error;
+      toast({ title: 'Đã cập nhật', description: 'Link iCal đã được cập nhật. Bấm đồng bộ để thử lại.' });
+      setEditSource(null);
+      fetchData();
+    } catch (error: any) {
+      toast({ variant: 'destructive', title: 'Lỗi', description: error.message });
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
 
