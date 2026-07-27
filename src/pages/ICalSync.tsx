@@ -503,24 +503,38 @@ function writeCalendar_(ss, cal, syncedAt) {
           <CardDescription>Sao chép link iCal của từng phòng, paste vào Booking.com / Airbnb / Agoda để OTA biết phòng nào đã đặt</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-2">
             {rooms.map(room => (
-              <div key={room.id} className="flex items-center justify-between p-3 rounded-lg border bg-card">
-                <span className="font-medium">Phòng {room.room_number}</span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleCopyUrl(room.id)}
-                >
-                  {copiedId === room.id ? (
-                    <><Check className="h-4 w-4 mr-1" />Đã chép</>
-                  ) : (
-                    <><Copy className="h-4 w-4 mr-1" />Copy link</>
-                  )}
-                </Button>
+              <div key={room.id} className="p-3 rounded-lg border bg-card space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">Phòng {room.room_number}</span>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => handleShowUrl(room.id)} title="Hiển thị link">
+                      <ExternalLink className="h-4 w-4" />
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => handleCopyUrl(room.id)}>
+                      {copiedId === room.id ? (
+                        <><Check className="h-4 w-4 mr-1" />Đã chép</>
+                      ) : (
+                        <><Copy className="h-4 w-4 mr-1" />Copy link</>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+                {exportUrls[room.id] && (
+                  <Input
+                    readOnly
+                    value={exportUrls[room.id]}
+                    onFocus={e => e.currentTarget.select()}
+                    className="text-xs font-mono h-8"
+                  />
+                )}
               </div>
             ))}
           </div>
+          <p className="text-xs text-muted-foreground mt-3">
+            Nếu bấm "Copy link" không được (trình duyệt chặn clipboard trong iframe), bấm biểu tượng <ExternalLink className="h-3 w-3 inline" /> để hiện link và copy tay.
+          </p>
         </CardContent>
       </Card>
 
