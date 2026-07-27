@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { CalendarSync, Plus, Trash2, RefreshCw, Copy, Check, ExternalLink, Download, Upload, FileSpreadsheet, Save, AlertCircle } from 'lucide-react';
+import { CalendarSync, Plus, Trash2, RefreshCw, Copy, Check, ExternalLink, Download, Upload, FileSpreadsheet, Save, AlertCircle, Pencil } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 
@@ -59,7 +59,12 @@ export default function ICalSync() {
   const [copiedScript, setCopiedScript] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [deleteSource, setDeleteSource] = useState<IcalSource | null>(null);
+  const [editSource, setEditSource] = useState<IcalSource | null>(null);
+  const [editForm, setEditForm] = useState({ sourceName: '', icalUrl: '' });
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exportUrls, setExportUrls] = useState<Record<string, string>>({});
+  const [manualCopy, setManualCopy] = useState<{ label: string; url: string } | null>(null);
   const [formData, setFormData] = useState({ roomId: '', sourceName: 'Booking.com', icalUrl: '' });
   const { isAdmin } = useAuth();
   const { toast } = useToast();
@@ -96,6 +101,30 @@ export default function ICalSync() {
   }, [isAdmin]);
 
 
+  // Copy an ninh: `navigator.clipboard` chỉ khả dụng ở HTTPS/localhost. Trong preview iframe hoặc
+  // http nội bộ, API này ném lỗi hoặc bị chặn → dùng fallback execCommand, cuối cùng show dialog để copy tay.
+  const copyToClipboard = async (text: string, label = 'Link'): Promise<boolean> => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch { /* fallthrough */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) return true;
+    } catch { /* fallthrough */ }
+    setManualCopy({ label, url: text });
+    return false;
+  };
+
   const handleCopyUrl = async (roomId: string) => {
     const { data, error } = await icalApi.getExportToken(roomId);
     if (error || !data?.token) {
@@ -103,10 +132,20 @@ export default function ICalSync() {
       return;
     }
     const url = icalApi.getExportUrl(roomId, data.token);
-    await navigator.clipboard.writeText(url);
-    setCopiedId(roomId);
-    toast({ title: 'Đã sao chép', description: 'Link iCal (có token bảo mật) đã được sao chép' });
-    setTimeout(() => setCopiedId(null), 2000);
+    setExportUrls(prev => ({ ...prev, [roomId]: url }));
+    const ok = await copyToClipboard(url, `Link iCal phòng`);
+    if (ok) {
+      setCopiedId(roomId);
+      toast({ title: 'Đã sao chép', description: 'Link iCal đã được sao chép' });
+      setTimeout(() => setCopiedId(null), 2000);
+    }
+  };
+
+  const handleShowUrl = async (roomId: string) => {
+    if (exportUrls[roomId]) return;
+    const { data, error } = await icalApi.getExportToken(roomId);
+    if (error || !data?.token) return;
+    setExportUrls(prev => ({ ...prev, [roomId]: icalApi.getExportUrl(roomId, data.token) }));
   };
 
   const handleAddSource = async () => {
@@ -312,10 +351,40 @@ function writeCalendar_(ss, cal, syncedAt) {
 
 
   const handleCopyScript = async () => {
-    await navigator.clipboard.writeText(appsScriptCode);
-    setCopiedScript(true);
-    toast({ title: 'Đã sao chép', description: 'Code Apps Script đã được sao chép' });
-    setTimeout(() => setCopiedScript(false), 2000);
+    const ok = await copyToClipboard(appsScriptCode, 'Code Apps Script');
+    if (ok) {
+      setCopiedScript(true);
+      toast({ title: 'Đã sao chép', description: 'Code Apps Script đã được sao chép' });
+      setTimeout(() => setCopiedScript(false), 2000);
+    }
+  };
+
+  const handleOpenEdit = (src: IcalSource) => {
+    setEditSource(src);
+    setEditForm({ sourceName: src.source_name, icalUrl: src.ical_url });
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editSource) return;
+    if (!editForm.icalUrl.trim() || !editForm.sourceName.trim()) {
+      toast({ variant: 'destructive', title: 'Lỗi', description: 'Vui lòng điền tên nguồn và URL' });
+      return;
+    }
+    setIsSavingEdit(true);
+    try {
+      const { error } = await icalApi.updateSource(editSource.id, {
+        sourceName: editForm.sourceName.trim(),
+        icalUrl: editForm.icalUrl.trim(),
+      });
+      if (error) throw error;
+      toast({ title: 'Đã cập nhật', description: 'Link iCal đã được cập nhật. Bấm đồng bộ để thử lại.' });
+      setEditSource(null);
+      fetchData();
+    } catch (error: any) {
+      toast({ variant: 'destructive', title: 'Lỗi', description: error.message });
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
 
@@ -434,24 +503,38 @@ function writeCalendar_(ss, cal, syncedAt) {
           <CardDescription>Sao chép link iCal của từng phòng, paste vào Booking.com / Airbnb / Agoda để OTA biết phòng nào đã đặt</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-2">
             {rooms.map(room => (
-              <div key={room.id} className="flex items-center justify-between p-3 rounded-lg border bg-card">
-                <span className="font-medium">Phòng {room.room_number}</span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleCopyUrl(room.id)}
-                >
-                  {copiedId === room.id ? (
-                    <><Check className="h-4 w-4 mr-1" />Đã chép</>
-                  ) : (
-                    <><Copy className="h-4 w-4 mr-1" />Copy link</>
-                  )}
-                </Button>
+              <div key={room.id} className="p-3 rounded-lg border bg-card space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">Phòng {room.room_number}</span>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => handleShowUrl(room.id)} title="Hiển thị link">
+                      <ExternalLink className="h-4 w-4" />
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => handleCopyUrl(room.id)}>
+                      {copiedId === room.id ? (
+                        <><Check className="h-4 w-4 mr-1" />Đã chép</>
+                      ) : (
+                        <><Copy className="h-4 w-4 mr-1" />Copy link</>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+                {exportUrls[room.id] && (
+                  <Input
+                    readOnly
+                    value={exportUrls[room.id]}
+                    onFocus={e => e.currentTarget.select()}
+                    className="text-xs font-mono h-8"
+                  />
+                )}
               </div>
             ))}
           </div>
+          <p className="text-xs text-muted-foreground mt-3">
+            Nếu bấm "Copy link" không được (trình duyệt chặn clipboard trong iframe), bấm biểu tượng <ExternalLink className="h-3 w-3 inline" /> để hiện link và copy tay.
+          </p>
         </CardContent>
       </Card>
 
@@ -557,6 +640,9 @@ function writeCalendar_(ss, cal, syncedAt) {
                                     <Button variant="ghost" size="icon" onClick={() => handleSyncOne(source.id)} title="Đồng bộ">
                                       <RefreshCw className="h-4 w-4" />
                                     </Button>
+                                    <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(source)} title="Sửa link">
+                                      <Pencil className="h-4 w-4" />
+                                    </Button>
                                     <Button variant="ghost" size="icon" className="text-destructive" onClick={() => setDeleteSource(source)} title="Xóa">
                                       <Trash2 className="h-4 w-4" />
                                     </Button>
@@ -643,6 +729,60 @@ function writeCalendar_(ss, cal, syncedAt) {
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Hủy</Button>
             <Button onClick={handleAddSource}>Thêm</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Source Dialog */}
+      <Dialog open={!!editSource} onOpenChange={(o) => !o && setEditSource(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sửa nguồn iCal</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Tên nguồn *</Label>
+              <Input value={editForm.sourceName} onChange={e => setEditForm({ ...editForm, sourceName: e.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <Label>Link iCal *</Label>
+              <Textarea
+                value={editForm.icalUrl}
+                onChange={e => setEditForm({ ...editForm, icalUrl: e.target.value })}
+                className="font-mono text-xs min-h-[80px]"
+                placeholder="https://..."
+              />
+              <p className="text-xs text-muted-foreground">
+                Khi OTA đổi link (link cũ 404 / hết hạn), dán link iCal mới ở đây. Cờ lỗi sẽ được reset.
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditSource(null)}>Hủy</Button>
+            <Button onClick={handleSaveEdit} disabled={isSavingEdit}>
+              {isSavingEdit ? 'Đang lưu...' : 'Lưu'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Manual copy fallback — hiện khi trình duyệt chặn clipboard trong iframe */}
+      <Dialog open={!!manualCopy} onOpenChange={(o) => !o && setManualCopy(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Copy tay: {manualCopy?.label}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Trình duyệt không cho tự động copy trong khung xem trước. Bấm vào ô dưới, chọn tất cả (Ctrl/Cmd + A) rồi Ctrl/Cmd + C.
+          </p>
+          <Textarea
+            readOnly
+            value={manualCopy?.url || ''}
+            onFocus={e => e.currentTarget.select()}
+            className="font-mono text-xs min-h-[100px]"
+          />
+          <DialogFooter>
+            <Button onClick={() => setManualCopy(null)}>Đóng</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

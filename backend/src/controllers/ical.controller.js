@@ -310,6 +310,41 @@ async function createSource(req, res) {
   }
 }
 
+async function updateSource(req, res) {
+  try {
+    const { id } = req.params;
+    const { sourceName, icalUrl, forceCreateBooking } = req.body;
+
+    const existing = await query('SELECT id FROM ical_sources WHERE id = ?', [id]);
+    if (existing.length === 0) return res.status(404).json({ error: 'Không tìm thấy nguồn iCal' });
+
+    const fields = [];
+    const params = [];
+    if (typeof sourceName === 'string' && sourceName.trim()) { fields.push('source_name = ?'); params.push(sourceName.trim()); }
+    if (typeof icalUrl === 'string' && icalUrl.trim()) { fields.push('ical_url = ?'); params.push(icalUrl.trim()); }
+    if (typeof forceCreateBooking === 'boolean') { fields.push('force_create_booking = ?'); params.push(forceCreateBooking ? 1 : 0); }
+    if (fields.length === 0) return res.status(400).json({ error: 'Không có trường nào để cập nhật' });
+
+    // Khi đổi URL → xoá cờ lỗi cũ để trạng thái reset, người dùng sync lại sẽ thấy kết quả mới.
+    if (typeof icalUrl === 'string' && icalUrl.trim()) {
+      await ensureSyncStatusColumns();
+      fields.push('last_error = NULL', 'last_error_at = NULL');
+    }
+
+    params.push(id);
+    await query(`UPDATE ical_sources SET ${fields.join(', ')} WHERE id = ?`, params);
+
+    const rows = await query(
+      `SELECT s.*, r.room_number FROM ical_sources s LEFT JOIN rooms r ON s.room_id = r.id WHERE s.id = ?`,
+      [id]
+    );
+    res.json(rows[0]);
+  } catch (error) {
+    console.error('Update iCal source error:', error);
+    res.status(500).json({ error: 'Lỗi cập nhật nguồn iCal' });
+  }
+}
+
 async function deleteSource(req, res) {
   try {
     const { id } = req.params;
@@ -728,6 +763,7 @@ module.exports = {
   getExportToken,
   getSources,
   createSource,
+  updateSource,
   deleteSource,
   syncAll,
   syncOne,
