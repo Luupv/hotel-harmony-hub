@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { CalendarSync, Plus, Trash2, RefreshCw, Copy, Check, ExternalLink, Download, Upload, FileSpreadsheet, Save, AlertCircle } from 'lucide-react';
+import { CalendarSync, Plus, Trash2, RefreshCw, Copy, Check, ExternalLink, Download, Upload, FileSpreadsheet, Save, AlertCircle, Pencil } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 
@@ -59,7 +59,12 @@ export default function ICalSync() {
   const [copiedScript, setCopiedScript] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [deleteSource, setDeleteSource] = useState<IcalSource | null>(null);
+  const [editSource, setEditSource] = useState<IcalSource | null>(null);
+  const [editForm, setEditForm] = useState({ sourceName: '', icalUrl: '' });
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exportUrls, setExportUrls] = useState<Record<string, string>>({});
+  const [manualCopy, setManualCopy] = useState<{ label: string; url: string } | null>(null);
   const [formData, setFormData] = useState({ roomId: '', sourceName: 'Booking.com', icalUrl: '' });
   const { isAdmin } = useAuth();
   const { toast } = useToast();
