@@ -34,6 +34,14 @@ router.post('/sources', requireAdmin, [
   validate
 ], icalController.createSource);
 
+// PUT /api/ical/sources/:id (Admin only) — dùng để chỉnh link khi OTA đổi URL / link chết
+router.put('/sources/:id', requireAdmin, [
+  param('id').isUUID().withMessage('ID không hợp lệ'),
+  body('sourceName').optional().isString().trim().notEmpty().withMessage('Tên nguồn không hợp lệ'),
+  body('icalUrl').optional().isString().trim().isURL().withMessage('URL iCal không hợp lệ'),
+  validate
+], icalController.updateSource);
+
 // DELETE /api/ical/sources/:id (Admin only)
 router.delete('/sources/:id', requireAdmin, [
   param('id').isUUID().withMessage('ID không hợp lệ'),

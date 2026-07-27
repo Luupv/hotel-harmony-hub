@@ -552,6 +552,8 @@ export const icalApi = {
   },
   createSource: (data: { roomId: string; sourceName: string; icalUrl: string; forceCreateBooking?: boolean }) =>
     apiRequest<any>('/ical/sources', { method: 'POST', body: JSON.stringify(data) }),
+  updateSource: (id: string, data: { sourceName?: string; icalUrl?: string; forceCreateBooking?: boolean }) =>
+    apiRequest<any>(`/ical/sources/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteSource: (id: string) => apiRequest<void>(`/ical/sources/${id}`, { method: 'DELETE' }),
   syncAll: () => apiRequest<any>('/ical/sync', { method: 'POST' }),
   syncOne: (id: string) => apiRequest<any>(`/ical/sync/${id}`, { method: 'POST' }),

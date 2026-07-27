@@ -763,6 +763,7 @@ module.exports = {
   getExportToken,
   getSources,
   createSource,
+  updateSource,
   deleteSource,
   syncAll,
   syncOne,
