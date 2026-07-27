@@ -1,4 +1,10 @@
-require('dotenv').config();
+const path = require('path');
+// Load .env bằng đường dẫn tuyệt đối để PM2 chạy từ bất kỳ cwd nào cũng đọc được
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
+
+if (!process.env.DB_PASSWORD) {
+  console.warn('[env] ⚠️  DB_PASSWORD chưa được nạp. Kiểm tra file:', path.resolve(__dirname, '../.env'));
+}
 
 const express = require('express');
 const cors = require('cors');
