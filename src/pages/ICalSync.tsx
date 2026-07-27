@@ -733,6 +733,60 @@ function writeCalendar_(ss, cal, syncedAt) {
         </DialogContent>
       </Dialog>
 
+      {/* Edit Source Dialog */}
+      <Dialog open={!!editSource} onOpenChange={(o) => !o && setEditSource(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sửa nguồn iCal</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Tên nguồn *</Label>
+              <Input value={editForm.sourceName} onChange={e => setEditForm({ ...editForm, sourceName: e.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <Label>Link iCal *</Label>
+              <Textarea
+                value={editForm.icalUrl}
+                onChange={e => setEditForm({ ...editForm, icalUrl: e.target.value })}
+                className="font-mono text-xs min-h-[80px]"
+                placeholder="https://..."
+              />
+              <p className="text-xs text-muted-foreground">
+                Khi OTA đổi link (link cũ 404 / hết hạn), dán link iCal mới ở đây. Cờ lỗi sẽ được reset.
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditSource(null)}>Hủy</Button>
+            <Button onClick={handleSaveEdit} disabled={isSavingEdit}>
+              {isSavingEdit ? 'Đang lưu...' : 'Lưu'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Manual copy fallback — hiện khi trình duyệt chặn clipboard trong iframe */}
+      <Dialog open={!!manualCopy} onOpenChange={(o) => !o && setManualCopy(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Copy tay: {manualCopy?.label}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Trình duyệt không cho tự động copy trong khung xem trước. Bấm vào ô dưới, chọn tất cả (Ctrl/Cmd + A) rồi Ctrl/Cmd + C.
+          </p>
+          <Textarea
+            readOnly
+            value={manualCopy?.url || ''}
+            onFocus={e => e.currentTarget.select()}
+            className="font-mono text-xs min-h-[100px]"
+          />
+          <DialogFooter>
+            <Button onClick={() => setManualCopy(null)}>Đóng</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Delete Confirmation */}
       <AlertDialog open={!!deleteSource} onOpenChange={() => setDeleteSource(null)}>
         <AlertDialogContent>
