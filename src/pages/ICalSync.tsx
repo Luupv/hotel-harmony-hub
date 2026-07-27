@@ -101,6 +101,30 @@ export default function ICalSync() {
   }, [isAdmin]);
 
 
+  // Copy an ninh: `navigator.clipboard` chỉ khả dụng ở HTTPS/localhost. Trong preview iframe hoặc
+  // http nội bộ, API này ném lỗi hoặc bị chặn → dùng fallback execCommand, cuối cùng show dialog để copy tay.
+  const copyToClipboard = async (text: string, label = 'Link'): Promise<boolean> => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch { /* fallthrough */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) return true;
+    } catch { /* fallthrough */ }
+    setManualCopy({ label, url: text });
+    return false;
+  };
+
   const handleCopyUrl = async (roomId: string) => {
     const { data, error } = await icalApi.getExportToken(roomId);
     if (error || !data?.token) {
@@ -108,10 +132,20 @@ export default function ICalSync() {
       return;
     }
     const url = icalApi.getExportUrl(roomId, data.token);
-    await navigator.clipboard.writeText(url);
-    setCopiedId(roomId);
-    toast({ title: 'Đã sao chép', description: 'Link iCal (có token bảo mật) đã được sao chép' });
-    setTimeout(() => setCopiedId(null), 2000);
+    setExportUrls(prev => ({ ...prev, [roomId]: url }));
+    const ok = await copyToClipboard(url, `Link iCal phòng`);
+    if (ok) {
+      setCopiedId(roomId);
+      toast({ title: 'Đã sao chép', description: 'Link iCal đã được sao chép' });
+      setTimeout(() => setCopiedId(null), 2000);
+    }
+  };
+
+  const handleShowUrl = async (roomId: string) => {
+    if (exportUrls[roomId]) return;
+    const { data, error } = await icalApi.getExportToken(roomId);
+    if (error || !data?.token) return;
+    setExportUrls(prev => ({ ...prev, [roomId]: icalApi.getExportUrl(roomId, data.token) }));
   };
 
   const handleAddSource = async () => {
