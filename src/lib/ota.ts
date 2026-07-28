@@ -1,9 +1,10 @@
 // Trích tên nền tảng OTA từ trường notes (định dạng "[OTA] Booking.com ...")
 export function getOtaSource(notes?: string | null): string | null {
   if (!notes) return null;
-  const m = notes.match(/\[OTA\]\s*([^\n\r]+)/i);
+  // Chỉ lấy tên nền tảng, dừng ở dấu '-', ',' hoặc xuống dòng
+  const m = notes.match(/\[OTA\]\s*([^\n\r\-,|]+)/i);
   if (!m) return null;
-  return m[1].trim();
+  return m[1].trim().replace(/\s+/g, ' ');
 }
 
 // Màu badge theo nền tảng
