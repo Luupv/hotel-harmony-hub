@@ -53,6 +53,12 @@ function sanitizeSurchargeForRestrictedRole(surcharge, user) {
 // ============ Conflict check helper (transactional, includes OTA) ============
 // Uses FOR UPDATE to serialize conflicting booking attempts.
 async function checkRoomConflictInTx(conn, roomId, checkIn, checkOut, excludeBookingId) {
+  // Fix race condition: khi chưa có booking nào trùng lịch, `SELECT ... FOR UPDATE`
+  // trên bookings/booking_rooms KHÔNG lock được row nào (không có phantom-row lock),
+  // nên 2 request tạo booking song song có thể cùng thấy "không conflict" và cùng INSERT.
+  // Lock chính row của phòng để serialize mọi thao tác đặt phòng cho cùng 1 room.
+  await conn.execute('SELECT id FROM rooms WHERE id = ? FOR UPDATE', [roomId]);
+
   // Primary room in bookings
   const p1 = [roomId, checkOut, checkIn];
   let sql1 = `SELECT b.id, b.guest_name FROM bookings b
