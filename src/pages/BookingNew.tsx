@@ -197,6 +197,17 @@ export default function BookingNew() {
     selectedRooms,
   ]);
 
+  // Phòng cần "giờ linh hoạt" phải bị loại khỏi danh sách gợi ý chính
+  const flexRoomIds = useMemo(
+    () => new Set(flexibleSuggestions.map((f) => f.room.id)),
+    [flexibleSuggestions]
+  );
+  const strictSingles = useMemo(
+    () => roomSuggestions.singles.filter((r) => !flexRoomIds.has(r.id)),
+    [roomSuggestions.singles, flexRoomIds]
+  );
+
+
 
 
   // Normalize room type access (API may return room_types or room_type)
@@ -806,20 +817,20 @@ export default function BookingNew() {
 
                 {/* Gợi ý phòng phù hợp / tổ hợp 2 phòng */}
                 {formData.check_in_date && formData.check_out_date && !isLoadingBookings && (
-                  (roomSuggestions.singles.length > 0 || roomSuggestions.combos.length > 0) && (
+                  (strictSingles.length > 0 || roomSuggestions.combos.length > 0) && (
                     <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
                       <div className="text-sm font-medium flex items-center gap-2">
                         <AlertCircle className="h-4 w-4 text-primary" />
                         Gợi ý phòng phù hợp
                       </div>
 
-                      {roomSuggestions.singles.length > 0 && (
+                      {strictSingles.length > 0 && (
                         <div className="space-y-1">
                           <div className="text-xs text-muted-foreground">
-                            Phòng trống cả kỳ (giờ mặc định {DEFAULT_CHECK_IN_TIME} → {DEFAULT_CHECK_OUT_TIME}):
+                            Phòng trống cả kỳ, nhận {formData.check_in_time || DEFAULT_CHECK_IN_TIME} → trả {formData.check_out_time || DEFAULT_CHECK_OUT_TIME} không vướng khách nào:
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            {roomSuggestions.singles.slice(0, 8).map((r) => (
+                            {strictSingles.slice(0, 8).map((r) => (
                               <Button
                                 key={r.id}
                                 type="button"
@@ -893,9 +904,12 @@ export default function BookingNew() {
                         Giờ linh hoạt (nhận sớm / trả trễ)
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        Với giờ mong muốn {formData.check_in_time || DEFAULT_CHECK_IN_TIME} → {formData.check_out_time || DEFAULT_CHECK_OUT_TIME},
-                        các phòng sau vẫn dùng được nếu điều chỉnh giờ với khách liền kề:
+                        Giờ mong muốn {formData.check_in_time || DEFAULT_CHECK_IN_TIME} → {formData.check_out_time || DEFAULT_CHECK_OUT_TIME}.
+                        {(formData.check_in_time || DEFAULT_CHECK_IN_TIME) < '12:00' &&
+                          ' Nhận trước 12:00 được coi là nhận sớm — các phòng có khách trả cùng ngày bị chặn khỏi gợi ý chính và liệt kê bên dưới.'}
+                        {' '}Chỉ dùng được nếu thỏa thuận giờ với khách liền kề:
                       </div>
+
                       <div className="space-y-1">
                         {flexibleSuggestions.map((f) => (
                           <div
