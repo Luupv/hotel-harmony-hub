@@ -650,6 +650,57 @@ export default function CalendarPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Block rooms dialog */}
+      <Dialog open={isBlockOpen} onOpenChange={setIsBlockOpen}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Lock className="h-4 w-4" />
+              Chặn phòng theo ngày đã chọn
+            </DialogTitle>
+          </DialogHeader>
+
+          {selectedDates.length > 0 && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Chặn từ {formatDate(new Date(getBlockRange().checkInDate))} đến{' '}
+                {formatDate(new Date(getBlockRange().checkOutDate))} (trả phòng). Phòng bị chặn sẽ tự
+                khoá trên các OTA qua iCal.
+              </p>
+
+              {getBlockableRooms().length === 0 ? (
+                <div className="text-sm text-muted-foreground">
+                  Không có phòng nào trống trong tất cả các ngày đã chọn.
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {getBlockableRooms().map((room) => (
+                    <Button
+                      key={room.id}
+                      type="button"
+                      size="sm"
+                      variant={blockRoomIds.includes(room.id) ? 'default' : 'outline'}
+                      onClick={() => toggleBlockRoom(room.id)}
+                    >
+                      P.{room.room_number}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsBlockOpen(false)} disabled={isBlocking}>
+              Huỷ
+            </Button>
+            <Button onClick={handleBlockRooms} disabled={isBlocking || blockRoomIds.length === 0}>
+              {isBlocking ? 'Đang chặn...' : `Chặn ${blockRoomIds.length} phòng`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
