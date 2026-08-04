@@ -358,8 +358,8 @@ export const authApi = {
 export const roomsApi = {
   getAll: () => apiRequest<any[]>('/rooms'),
   getById: (id: string) => apiRequest<any>(`/rooms/${id}`),
-  getAvailable: (checkIn: string, checkOut: string, checkInTime = '14:00', checkOutTime = '12:00') => {
-    const params = new URLSearchParams({ checkIn, checkOut, checkInTime, checkOutTime });
+  getAvailable: (checkIn: string, checkOut: string, checkInTime = '14:00', checkOutTime = '12:00', mode: 'strict' | 'exact' = 'strict') => {
+    const params = new URLSearchParams({ checkIn, checkOut, checkInTime, checkOutTime, mode });
     return apiRequest<any[]>(`/rooms/available?${params}`);
   },
   checkConflicts: (roomId: string, checkIn: string, checkOut: string, excludeBookingId?: string, checkInTime = '14:00', checkOutTime = '12:00') => {
