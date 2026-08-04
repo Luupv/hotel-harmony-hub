@@ -104,6 +104,9 @@ export default function BookingNew() {
   const [existingBookings, setExistingBookings] = useState<Booking[]>([]);
   const [isLoadingBookings, setIsLoadingBookings] = useState(false);
   const [bookingsReady, setBookingsReady] = useState(false);
+  const [serverAvailableIds, setServerAvailableIds] = useState<Set<string> | null>(null);
+  const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
+
   const [motorbikes, setMotorbikes] = useState<Motorbike[]>([]);
   const [roomPricePresets, setRoomPricePresets] = useState<PricePreset[]>([]);
   const [motorbikePricePresets, setMotorbikePricePresets] = useState<PricePreset[]>([]);
@@ -155,14 +158,19 @@ export default function BookingNew() {
         return requestedStart < bookingCheckOutStr && requestedEnd > bookingCheckInStr;
       });
 
+      // Server là nguồn chuẩn (đã tính giờ nhận/trả + block OTA). Chỉ dùng
+      // kết quả tính tại chỗ khi chưa có phản hồi từ server.
+      const serverSaysFree = serverAvailableIds ? serverAvailableIds.has(room.id) : !conflictingBooking;
+
       return {
         room,
-        isAvailable: !conflictingBooking && !isSelectedInBooking,
-        hasConflict: !!conflictingBooking,
+        isAvailable: serverSaysFree && !isSelectedInBooking,
+        hasConflict: !serverSaysFree,
         isSelectedInBooking,
       };
     });
-  }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, formData.check_in_time, formData.check_out_time, selectedRooms]);
+  }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, formData.check_in_time, formData.check_out_time, selectedRooms, serverAvailableIds]);
+
 
   // Gợi ý phòng phù hợp / tổ hợp 2 phòng
   const roomSuggestions = useMemo(() => {
@@ -211,9 +219,13 @@ export default function BookingNew() {
     [flexibleSuggestions]
   );
   const strictSingles = useMemo(
-    () => roomSuggestions.singles.filter((r) => !flexRoomIds.has(r.id)),
-    [roomSuggestions.singles, flexRoomIds]
+    () =>
+      roomSuggestions.singles.filter(
+        (r) => !flexRoomIds.has(r.id) && (!serverAvailableIds || serverAvailableIds.has(r.id))
+      ),
+    [roomSuggestions.singles, flexRoomIds, serverAvailableIds]
   );
+
 
 
 
@@ -376,6 +388,48 @@ export default function BookingNew() {
     };
     fetchBookings();
   }, [formData.check_in_date, formData.check_out_date]);
+
+  // Realtime: mỗi khi đổi ngày HOẶC giờ nhận/trả → hỏi lại server danh sách phòng trống theo đúng giờ
+  useEffect(() => {
+    const { check_in_date, check_out_date, check_in_time, check_out_time } = formData;
+    if (!check_in_date || !check_out_date || check_in_date >= check_out_date) {
+      setServerAvailableIds(null);
+      return;
+    }
+    let cancelled = false;
+    setIsCheckingAvailability(true);
+    const timer = setTimeout(async () => {
+      try {
+        const { data, error } = await roomsData.getAvailable(
+          check_in_date,
+          check_out_date,
+          (check_in_time || DEFAULT_CHECK_IN_TIME).slice(0, 5),
+          (check_out_time || DEFAULT_CHECK_OUT_TIME).slice(0, 5)
+        );
+        if (cancelled) return;
+        if (error) {
+          setServerAvailableIds(null);
+        } else {
+          setServerAvailableIds(new Set(((data as Room[]) || []).map((r) => r.id)));
+        }
+      } catch {
+        if (!cancelled) setServerAvailableIds(null);
+      } finally {
+        if (!cancelled) setIsCheckingAvailability(false);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      setIsCheckingAvailability(false);
+    };
+  }, [
+    formData.check_in_date,
+    formData.check_out_date,
+    formData.check_in_time,
+    formData.check_out_time,
+  ]);
+
 
   // Add a room to selection
   const addRoomSelection = (roomId: string) => {
@@ -823,10 +877,23 @@ export default function BookingNew() {
                       </SelectContent>
                     </Select>
                   )}
-                  {isLoadingBookings && formData.check_in_date && formData.check_out_date && (
-                    <span className="text-sm text-muted-foreground">Đang kiểm tra...</span>
+                  {(isLoadingBookings || isCheckingAvailability) && formData.check_in_date && formData.check_out_date && (
+                    <span className="text-sm text-muted-foreground">Đang kiểm tra theo giờ...</span>
                   )}
                 </div>
+
+                {/* Kết quả kiểm tra realtime theo giờ nhận/trả */}
+                {formData.check_in_date && formData.check_out_date && serverAvailableIds && !isCheckingAvailability && (
+                  <p className="text-xs text-muted-foreground">
+                    Theo giờ {(formData.check_in_time || DEFAULT_CHECK_IN_TIME).slice(0, 5)} →{' '}
+                    {(formData.check_out_time || DEFAULT_CHECK_OUT_TIME).slice(0, 5)}:{' '}
+                    <span className="font-medium text-foreground">
+                      {getRoomAvailability.filter((r) => r.isAvailable).length} phòng trống
+                    </span>
+                    .
+                  </p>
+                )}
+
 
                 {/* Gợi ý phòng phù hợp / tổ hợp 2 phòng */}
                 {formData.check_in_date && formData.check_out_date && bookingsReady && !isLoadingBookings && (
