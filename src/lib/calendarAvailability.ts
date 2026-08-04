@@ -32,6 +32,8 @@ export function bookingBlocksCalendarNight(booking: CalendarStay, dateStr: strin
 }
 /** Giờ trả phòng tiêu chuẩn. Sau mốc này coi là "trả trễ". */
 export const STANDARD_CHECK_OUT = '11:00';
+/** Giờ nhận phòng tiêu chuẩn. Trước mốc này coi là "nhận sớm". */
+export const STANDARD_CHECK_IN = '14:00';
 
 const hhmmOf = (value: unknown, fallback: string) => timePart(value, fallback);
 
@@ -44,6 +46,20 @@ export function isLateCheckOutOnDate(booking: CalendarStay, dateStr: string) {
   return hhmmOf(booking.check_out_time, STANDARD_CHECK_OUT) > STANDARD_CHECK_OUT;
 }
 
+/**
+ * Booking có nhận phòng sớm (trước 14:00) đúng vào ngày `dateStr` không?
+ * Khi đó đêm trước (dateStr-1 → dateStr) cũng bị chiếm một phần.
+ */
+export function isEarlyCheckInOnDate(booking: CalendarStay, dateStr: string) {
+  if (datePart(booking.check_in_date) !== dateStr) return false;
+  return hhmmOf(booking.check_in_time, STANDARD_CHECK_IN) < STANDARD_CHECK_IN;
+}
+
 export function checkOutTimeOf(booking: CalendarStay) {
   return hhmmOf(booking.check_out_time, STANDARD_CHECK_OUT);
 }
+
+export function checkInTimeOf(booking: CalendarStay) {
+  return hhmmOf(booking.check_in_time, STANDARD_CHECK_IN);
+}
+
