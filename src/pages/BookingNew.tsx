@@ -683,12 +683,12 @@ export default function BookingNew() {
         description: 'Đã tạo booking mới',
       });
       navigate('/bookings');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error creating booking:', error);
       toast({
         variant: 'destructive',
         title: 'Lỗi',
-        description: 'Không thể tạo booking',
+        description: error?.message || 'Không thể tạo booking',
       });
     } finally {
       setIsLoading(false);
