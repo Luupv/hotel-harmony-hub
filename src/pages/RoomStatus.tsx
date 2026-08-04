@@ -173,8 +173,9 @@ export default function RoomStatus() {
               <div className="min-w-0 flex-1">
                 <div className="font-medium">Phòng {room.roomNumber}</div>
                 <p className="text-xs text-muted-foreground truncate">
-                  {room.guestName ? `Khách: ${room.guestName}` : 'Khách lẻ'} • Trả phòng{' '}
-                  {formatDate(room.checkOutDate)}
+                  {room.guestName ? `Khách: ${room.guestName}` : 'Khách lẻ'} •{' '}
+                  {formatDate(room.checkInDate)} {formatTime(room.checkInTime)} →{' '}
+                  {formatDate(room.checkOutDate)} {formatTime(room.checkOutTime)}
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
