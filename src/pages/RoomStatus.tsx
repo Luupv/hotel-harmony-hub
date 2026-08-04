@@ -302,6 +302,7 @@ export default function RoomStatus() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }
