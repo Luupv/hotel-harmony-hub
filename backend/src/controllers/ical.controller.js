@@ -56,7 +56,7 @@ function formatDateString(date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function generateIcalFeed(roomNumber, bookings) {
+function generateIcalFeed(roomNumber, bookings, roomId) {
   const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   let ical = [
     'BEGIN:VCALENDAR',
@@ -78,7 +78,7 @@ function generateIcalFeed(roomNumber, bookings) {
       `DTSTART;VALUE=DATE:${checkIn}`,
       `DTEND;VALUE=DATE:${checkOut}`,
       `DTSTAMP:${now}`,
-      `UID:${b.id}@thanhnhahouse`,
+      `UID:${b.id}${roomId ? `-${roomId}` : ''}@thanhnhahouse`,
       `SUMMARY:${summary}`,
       `DESCRIPTION:Booking ${b.id}`,
       'STATUS:CONFIRMED',
@@ -190,6 +190,7 @@ async function exportRoomCalendar(req, res) {
     }
 
     // Get active bookings for this room (only future/current - check_out >= today)
+    // Gồm cả phòng chính (bookings.room_id) và phòng phụ (booking_rooms.room_id)
     const bookings = await query(
       `SELECT DISTINCT b.id, b.guest_name, b.check_in_date, b.check_out_date
        FROM bookings b
@@ -205,12 +206,19 @@ async function exportRoomCalendar(req, res) {
 
     // Also include external bookings (only future/current)
     const extBookings = await query(
-      `SELECT id, summary as guest_name, check_in_date, check_out_date
+      `SELECT id, booking_id, summary as guest_name, check_in_date, check_out_date
        FROM external_bookings WHERE room_id = ? AND check_out_date >= CURDATE() ORDER BY check_in_date ASC`,
       [roomId]
     );
 
-    const allBookings = [...bookings, ...extBookings];
+    // Tránh xuất trùng 2 VEVENT cho cùng một khoảng ngày: nếu block OTA đã được
+    // "chuyển thành booking" (attach) và booking đó đang xuất ở trên thì bỏ qua block gốc.
+    const internalIds = new Set(bookings.map(b => String(b.id)));
+    const dedupedExt = extBookings.filter(e => !e.booking_id || !internalIds.has(String(e.booking_id)));
+
+    const allBookings = [...bookings, ...dedupedExt];
+
+
 
     // Nếu phòng đang ở trạng thái "maintenance", tự động khoá toàn bộ lịch (2 năm) cho các OTA
     if (rooms[0].status === 'maintenance') {
@@ -254,7 +262,7 @@ async function exportRoomCalendar(req, res) {
         check_out_date: addDays(r.end, 1),
       }));
 
-    const ical = generateIcalFeed(rooms[0].room_number, [...allBookings, ...holidayBlocks]);
+    const ical = generateIcalFeed(rooms[0].room_number, [...allBookings, ...holidayBlocks], roomId);
 
     res.set({
       'Content-Type': 'text/calendar; charset=utf-8',
