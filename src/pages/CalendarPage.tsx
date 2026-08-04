@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
-import { dashboardApi, roomsApi, roomTypesApi } from '@/lib/db';
+import { dashboardApi, roomsApi, roomTypesApi, bookingsApi } from '@/lib/db';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from 'sonner';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from '@/components/ui/dialog';
-import { ChevronLeft, ChevronRight, BedDouble, CheckCircle2, XCircle, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, BedDouble, CheckCircle2, XCircle, X, Lock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatDate } from '@/lib/constants';
 import { formatLocalDateString } from '@/lib/pricing';
+
 
 interface RoomType {
   id: string;
