@@ -220,8 +220,14 @@ async function apiRequest<T>(
     return { data: null, error: new Error('Đang offline và chưa có dữ liệu lưu tạm'), fromCache: true };
   }
 
-  // Offline + là check-in/check-out → enqueue ngay, không cần thử fetch.
-  if (offlineMatch && typeof navigator !== 'undefined' && navigator.onLine === false) {
+  // Chỉ check-in/check-out được phép lưu offline. Tạo booking hoặc thêm phòng
+  // bắt buộc server xác nhận để không tạo trùng lịch.
+  if (
+    offlineMatch &&
+    (offlineMatch.kind === 'check-in' || offlineMatch.kind === 'check-out') &&
+    typeof navigator !== 'undefined' &&
+    navigator.onLine === false
+  ) {
     return queueMutation<T>(endpoint, method, options.body as string | undefined, offlineMatch);
   }
 
