@@ -1,6 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const { query, getConnection } = require('../config/database');
 const { ApiError, asyncHandler } = require('../utils/errors');
+const { getVietnamToday } = require('../utils/vietnamTime');
 
 let schemaReady = null;
 
@@ -266,6 +267,7 @@ module.exports = {
   ensureHousekeepingSchema,
   createTasksForBooking,
   getRoomStatus,
+  getUpcoming,
   markClean,
   markDirty,
 };
