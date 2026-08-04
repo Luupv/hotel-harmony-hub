@@ -817,20 +817,20 @@ export default function BookingNew() {
 
                 {/* Gợi ý phòng phù hợp / tổ hợp 2 phòng */}
                 {formData.check_in_date && formData.check_out_date && !isLoadingBookings && (
-                  (roomSuggestions.singles.length > 0 || roomSuggestions.combos.length > 0) && (
+                  (strictSingles.length > 0 || roomSuggestions.combos.length > 0) && (
                     <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
                       <div className="text-sm font-medium flex items-center gap-2">
                         <AlertCircle className="h-4 w-4 text-primary" />
                         Gợi ý phòng phù hợp
                       </div>
 
-                      {roomSuggestions.singles.length > 0 && (
+                      {strictSingles.length > 0 && (
                         <div className="space-y-1">
                           <div className="text-xs text-muted-foreground">
-                            Phòng trống cả kỳ (giờ mặc định {DEFAULT_CHECK_IN_TIME} → {DEFAULT_CHECK_OUT_TIME}):
+                            Phòng trống cả kỳ, nhận {formData.check_in_time || DEFAULT_CHECK_IN_TIME} → trả {formData.check_out_time || DEFAULT_CHECK_OUT_TIME} không vướng khách nào:
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            {roomSuggestions.singles.slice(0, 8).map((r) => (
+                            {strictSingles.slice(0, 8).map((r) => (
                               <Button
                                 key={r.id}
                                 type="button"
