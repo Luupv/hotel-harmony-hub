@@ -884,8 +884,47 @@ export default function BookingNew() {
                   )
                 )}
 
+                {/* Gợi ý theo giờ linh hoạt */}
+                {formData.check_in_date && formData.check_out_date && !isLoadingBookings &&
+                  flexibleSuggestions.length > 0 && (
+                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 space-y-2">
+                      <div className="text-sm font-medium flex items-center gap-2">
+                        <AlertCircle className="h-4 w-4 text-amber-600" />
+                        Giờ linh hoạt (nhận sớm / trả trễ)
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        Với giờ mong muốn {formData.check_in_time || DEFAULT_CHECK_IN_TIME} → {formData.check_out_time || DEFAULT_CHECK_OUT_TIME},
+                        các phòng sau vẫn dùng được nếu điều chỉnh giờ với khách liền kề:
+                      </div>
+                      <div className="space-y-1">
+                        {flexibleSuggestions.map((f) => (
+                          <div
+                            key={f.room.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded border bg-background px-2 py-1.5 text-sm"
+                          >
+                            <div className="space-y-0.5">
+                              <Badge variant="secondary">Phòng {f.room.room_number}</Badge>
+                              {f.reasons.map((r, i) => (
+                                <div key={i} className="text-xs text-muted-foreground">• {r}</div>
+                              ))}
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => addRoomSelection(f.room.id)}
+                            >
+                              <Plus className="h-3 w-3 mr-1" />
+                              Chọn phòng
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                 {!formData.check_in_date || !formData.check_out_date ? (
+
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
