@@ -34,6 +34,8 @@ const OTABookings = lazy(() => import("./pages/OTABookings"));
 const RoomOptimization = lazy(() => import("./pages/RoomOptimization"));
 const AuditLogs = lazy(() => import("./pages/AuditLogs"));
 const RoomStatus = lazy(() => import("./pages/RoomStatus"));
+const HousekeepingReport = lazy(() => import("./pages/HousekeepingReport"));
+
 
 const queryClient = new QueryClient({
   defaultOptions: {
