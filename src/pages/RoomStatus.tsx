@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Sparkles, RefreshCw, CheckCircle2, BedDouble } from 'lucide-react';
+import { Sparkles, RefreshCw, CheckCircle2, BedDouble, CalendarClock } from 'lucide-react';
 import { formatDate } from '@/lib/constants';
 
 interface RoomStatusItem {
