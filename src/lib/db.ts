@@ -149,6 +149,8 @@ async function queueMutation<T>(
       guest_phone: parsedBody.guestPhone,
       check_in_date: parsedBody.checkInDate,
       check_out_date: parsedBody.checkOutDate,
+      check_in_time: parsedBody.checkInTime || '14:00:00',
+      check_out_time: parsedBody.checkOutTime || '11:00:00',
       room_price: parsedBody.roomPrice || 0,
       deposit: parsedBody.deposit || 0,
       total_amount: parsedBody.roomPrice || 0,
@@ -349,10 +351,14 @@ export const authApi = {
 export const roomsApi = {
   getAll: () => apiRequest<any[]>('/rooms'),
   getById: (id: string) => apiRequest<any>(`/rooms/${id}`),
-  getAvailable: (checkIn: string, checkOut: string) =>
-    apiRequest<any[]>(`/rooms/available?checkIn=${checkIn}&checkOut=${checkOut}`),
-  checkConflicts: (roomId: string, checkIn: string, checkOut: string, excludeBookingId?: string) => {
+  getAvailable: (checkIn: string, checkOut: string, checkInTime = '14:00', checkOutTime = '11:00') => {
+    const params = new URLSearchParams({ checkIn, checkOut, checkInTime, checkOutTime });
+    return apiRequest<any[]>(`/rooms/available?${params}`);
+  },
+  checkConflicts: (roomId: string, checkIn: string, checkOut: string, excludeBookingId?: string, checkInTime = '14:00', checkOutTime = '11:00') => {
     const params = new URLSearchParams({ roomId, checkIn, checkOut });
+    params.append('checkInTime', checkInTime);
+    params.append('checkOutTime', checkOutTime);
     if (excludeBookingId) params.append('excludeBookingId', excludeBookingId);
     return apiRequest<{ hasConflict: boolean; conflicts: Array<{ bookingId: string; guestName: string; checkInDate: string; checkOutDate: string; roomNumber: string }> }>(`/rooms/check-conflicts?${params}`);
   },

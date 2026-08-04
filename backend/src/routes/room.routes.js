@@ -15,6 +15,8 @@ router.get('/', roomController.getAll);
 router.get('/available', [
   queryValidator('checkIn').isDate().withMessage('Ngày check-in không hợp lệ'),
   queryValidator('checkOut').isDate().withMessage('Ngày check-out không hợp lệ'),
+  queryValidator('checkInTime').optional().matches(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/).withMessage('Giờ check-in không hợp lệ'),
+  queryValidator('checkOutTime').optional().matches(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/).withMessage('Giờ check-out không hợp lệ'),
   validate
 ], roomController.getAvailable);
 
@@ -23,6 +25,8 @@ router.get('/check-conflicts', [
   queryValidator('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
   queryValidator('checkIn').isDate().withMessage('Ngày check-in không hợp lệ'),
   queryValidator('checkOut').isDate().withMessage('Ngày check-out không hợp lệ'),
+  queryValidator('checkInTime').optional().matches(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/).withMessage('Giờ check-in không hợp lệ'),
+  queryValidator('checkOutTime').optional().matches(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/).withMessage('Giờ check-out không hợp lệ'),
   queryValidator('excludeBookingId').optional().isUUID().withMessage('ID booking không hợp lệ'),
   validate
 ], roomController.checkConflicts);

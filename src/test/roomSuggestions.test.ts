@@ -37,4 +37,18 @@ describe('room suggestions with boundary times', () => {
       [room], existing, '2026-08-08', '2026-08-09', '14:00', '11:00'
     )[0]?.reasons[0]).toContain('trả 21:00');
   });
+
+  it.each([1, 2, 3])('keeps both boundary searches blocked on verification run %s', () => {
+    const before = computeRoomSuggestions([room], existing, '2026-08-06', '2026-08-07', {
+      checkInTime: '14:00',
+      checkOutTime: '11:00',
+    });
+    const after = computeRoomSuggestions([room], existing, '2026-08-08', '2026-08-09', {
+      checkInTime: '14:00',
+      checkOutTime: '11:00',
+    });
+
+    expect(before.singles).toHaveLength(0);
+    expect(after.singles).toHaveLength(0);
+  });
 });

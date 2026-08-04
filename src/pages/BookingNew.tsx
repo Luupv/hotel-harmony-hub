@@ -103,6 +103,7 @@ export default function BookingNew() {
   const [allRooms, setAllRooms] = useState<Room[]>([]);
   const [existingBookings, setExistingBookings] = useState<Booking[]>([]);
   const [isLoadingBookings, setIsLoadingBookings] = useState(false);
+  const [bookingsReady, setBookingsReady] = useState(false);
   const [motorbikes, setMotorbikes] = useState<Motorbike[]>([]);
   const [roomPricePresets, setRoomPricePresets] = useState<PricePreset[]>([]);
   const [motorbikePricePresets, setMotorbikePricePresets] = useState<PricePreset[]>([]);
@@ -328,11 +329,16 @@ export default function BookingNew() {
       if (!formData.check_in_date || !formData.check_out_date) return;
       
       setIsLoadingBookings(true);
+      setBookingsReady(false);
       try {
         const [pendingRes, checkedInRes] = await Promise.all([
           bookingsData.getAll({ status: 'pending' }),
           bookingsData.getAll({ status: 'checked_in' }),
         ]);
+
+        if (pendingRes.error || checkedInRes.error) {
+          throw pendingRes.error || checkedInRes.error || new Error('Không thể tải lịch phòng');
+        }
         
         const allBookings = [
           ...(((pendingRes.data as Booking[]) || [])),
@@ -355,8 +361,15 @@ export default function BookingNew() {
         );
 
         setExistingBookings(bookingsWithRooms);
+        setBookingsReady(true);
       } catch (error) {
         console.error('Error fetching bookings:', error);
+        setExistingBookings([]);
+        toast({
+          variant: 'destructive',
+          title: 'Không thể kiểm tra phòng trống',
+          description: 'Lịch booking chưa tải được nên hệ thống tạm khóa danh sách chọn phòng. Vui lòng thử lại.',
+        });
       } finally {
         setIsLoadingBookings(false);
       }
@@ -807,7 +820,7 @@ export default function BookingNew() {
                       </SelectTrigger>
                       <SelectContent>
                         {getRoomAvailability
-                          .filter(({ isAvailable }) => isAvailable)
+                          .filter(({ isAvailable }) => isAvailable && bookingsReady)
                           .map(({ room }) => (
                             <SelectItem key={room.id} value={room.id}>
                               Phòng {room.room_number}
@@ -823,7 +836,7 @@ export default function BookingNew() {
                 </div>
 
                 {/* Gợi ý phòng phù hợp / tổ hợp 2 phòng */}
-                {formData.check_in_date && formData.check_out_date && !isLoadingBookings && (
+                {formData.check_in_date && formData.check_out_date && bookingsReady && !isLoadingBookings && (
                   (strictSingles.length > 0 || roomSuggestions.combos.length > 0) && (
                     <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
                       <div className="text-sm font-medium flex items-center gap-2">
@@ -903,7 +916,7 @@ export default function BookingNew() {
                 )}
 
                 {/* Gợi ý theo giờ linh hoạt */}
-                {formData.check_in_date && formData.check_out_date && !isLoadingBookings &&
+                {formData.check_in_date && formData.check_out_date && bookingsReady && !isLoadingBookings &&
                   flexibleSuggestions.length > 0 && (
                     <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 space-y-2">
                       <div className="text-sm font-medium flex items-center gap-2">
