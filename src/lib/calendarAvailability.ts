@@ -22,23 +22,23 @@ export function addOneDay(dateStr: string) {
   return formatLocalDateString(new Date(year, month - 1, day + 1));
 }
 
-/** An overview-calendar cell represents the standard stay 14:00 D → 11:00 D+1. */
+/** An overview-calendar cell represents the standard stay 14:00 D → 12:00 D+1. */
 export function bookingBlocksCalendarNight(booking: CalendarStay, dateStr: string) {
   const stayStart = `${dateStr} 14:00`;
-  const stayEnd = `${addOneDay(dateStr)} 11:00`;
+  const stayEnd = `${addOneDay(dateStr)} 12:00`;
   const bookingStart = `${datePart(booking.check_in_date)} ${timePart(booking.check_in_time, '14:00')}`;
-  const bookingEnd = `${datePart(booking.check_out_date)} ${timePart(booking.check_out_time, '11:00')}`;
+  const bookingEnd = `${datePart(booking.check_out_date)} ${timePart(booking.check_out_time, '12:00')}`;
   return bookingStart < stayEnd && bookingEnd > stayStart;
 }
 /** Giờ trả phòng tiêu chuẩn. Sau mốc này coi là "trả trễ". */
-export const STANDARD_CHECK_OUT = '11:00';
+export const STANDARD_CHECK_OUT = '12:00';
 /** Giờ nhận phòng tiêu chuẩn. Trước mốc này coi là "nhận sớm". */
 export const STANDARD_CHECK_IN = '14:00';
 
 const hhmmOf = (value: unknown, fallback: string) => timePart(value, fallback);
 
 /**
- * Booking có trả phòng trễ (sau 11:00) đúng vào ngày `dateStr` không?
+ * Booking có trả phòng trễ (sau 12:00) đúng vào ngày `dateStr` không?
  * Đêm dateStr → dateStr+1 vì thế bị chiếm một phần dù khách đã rời trong ngày.
  */
 export function isLateCheckOutOnDate(booking: CalendarStay, dateStr: string) {

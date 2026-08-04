@@ -135,7 +135,7 @@ function generateIcalFeed(roomNumber, bookings, roomId) {
 
   for (const b of bookings) {
     // Giờ linh hoạt: nhận sớm trước 14:00 → chặn thêm đêm trước;
-    // trả trễ sau 11:00 → chặn thêm đêm sau (DTEND là exclusive).
+    // trả trễ sau 12:00 → chặn thêm đêm sau (DTEND là exclusive).
     const hhmm = (v, fallback) => {
       if (!v) return fallback;
       const m = String(v).match(/(\d{2}):(\d{2})/);
@@ -144,7 +144,7 @@ function generateIcalFeed(roomNumber, bookings, roomId) {
     let startDate = formatDateString(b.check_in_date);
     let endDate = formatDateString(b.check_out_date);
     if (hhmm(b.check_in_time, '14:00') < '14:00') startDate = addDays(startDate, -1);
-    if (hhmm(b.check_out_time, '11:00') > '11:00') endDate = addDays(endDate, 1);
+    if (hhmm(b.check_out_time, '12:00') > '12:00') endDate = addDays(endDate, 1);
 
     const checkIn = formatDateToIcal(startDate);
     const checkOut = formatDateToIcal(endDate);
@@ -585,7 +585,7 @@ async function syncSource(source) {
         const bookingId = uuidv4();
         await query(
           `INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date, check_in_time, check_out_time, status, room_price, deposit, total_amount, notes)
-           VALUES (?, ?, ?, ?, ?, ?, '14:00', '11:00', 'pending', 0, 0, 0, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, '14:00', '12:00', 'pending', 0, 0, 0, ?)`,
           [bookingId, source.room_id, resolveGuestName(event.summary), event.phoneLast4 || 'OTA', event.checkIn, event.checkOut, `[OTA] ${source.source_name}`]
         );
         await query('UPDATE external_bookings SET booking_id = ? WHERE id = ?', [bookingId, existingExt.id]);
@@ -628,7 +628,7 @@ async function syncSource(source) {
         bookingId = uuidv4();
         await query(
           `INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date, check_in_time, check_out_time, status, room_price, deposit, total_amount, notes)
-           VALUES (?, ?, ?, ?, ?, ?, '14:00', '11:00', 'pending', 0, 0, 0, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, '14:00', '12:00', 'pending', 0, 0, 0, ?)`,
           [bookingId, source.room_id, resolveGuestName(event.summary), event.phoneLast4 || 'OTA', event.checkIn, event.checkOut, `[OTA] ${source.source_name}`]
         );
       }
@@ -846,7 +846,7 @@ async function attachBookingToExternal(req, res) {
     await query(
       `INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date,
         check_in_time, check_out_time, status, room_price, deposit, total_amount, notes, room_locked)
-       VALUES (?, ?, ?, ?, ?, ?, '14:00', '11:00', 'pending', 0, 0, 0, ?, 1)`,
+       VALUES (?, ?, ?, ?, ?, ?, '14:00', '12:00', 'pending', 0, 0, 0, ?, 1)`,
       [bookingId, ext.room_id, guestName, 'OTA', ext.check_in_date, ext.check_out_date,
        `[OTA] ${ext.source_name || 'OTA'} - Block đã chuyển thành booking để chỉnh sửa`]
     );

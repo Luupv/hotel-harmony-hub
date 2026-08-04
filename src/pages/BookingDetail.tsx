@@ -1635,7 +1635,7 @@ export default function BookingDetail() {
           checkInDate={booking.check_in_date}
           checkInTime={booking.check_in_time || '14:00'}
           checkOutDate={booking.check_out_date}
-          checkOutTime={booking.check_out_time || '11:00'}
+          checkOutTime={booking.check_out_time || '12:00'}
           currentRoomPrice={booking.room_price}
           isLocked={Number((booking as any).room_locked) === 1}
           onSuccess={fetchData}

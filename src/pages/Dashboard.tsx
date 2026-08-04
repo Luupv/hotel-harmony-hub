@@ -287,7 +287,7 @@ export default function Dashboard() {
       });
 
 
-      // Mỗi ngày được chọn đại diện cho một đêm tiêu chuẩn 14:00 → 11:00 hôm sau.
+      // Mỗi ngày được chọn đại diện cho một đêm tiêu chuẩn 14:00 → 12:00 hôm sau.
       // Phải xét cả giờ để booking nhận sớm/trả muộn chặn đúng đêm liền kề.
       const availability: RoomAvailability[] = rooms.map((room: any) => {
         const roomEntries = roomBookingsMap.get(room.id) || [];
@@ -334,7 +334,7 @@ export default function Dashboard() {
           new Set(dateStrings.flatMap((d) => [d, addOneDay(d)]))
         );
 
-        // Trả phòng trễ (sau 11:00) → cảnh báo riêng
+        // Trả phòng trễ (sau 12:00) → cảnh báo riêng
         const lateCheckOuts: LateCheckOutInfo[] = [];
         const earlyCheckIns: EarlyCheckInInfo[] = [];
         const seenLate = new Set<string>();

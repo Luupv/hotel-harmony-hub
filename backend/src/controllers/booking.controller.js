@@ -55,7 +55,7 @@ function sanitizeSurchargeForRestrictedRole(surcharge, user) {
 // Uses FOR UPDATE to serialize conflicting booking attempts.
 async function checkRoomConflictInTx(
   conn, roomId, checkIn, checkOut, excludeBookingId,
-  checkInTime = '14:00:00', checkOutTime = '11:00:00'
+  checkInTime = '14:00:00', checkOutTime = '12:00:00'
 ) {
   // Fix race condition: khi chưa có booking nào trùng lịch, `SELECT ... FOR UPDATE`
   // trên bookings/booking_rooms KHÔNG lock được row nào (không có phantom-row lock),
@@ -71,7 +71,7 @@ async function checkRoomConflictInTx(
               WHERE b.room_id = ?
               AND b.status NOT IN ('cancelled', 'checked_out')
               AND TIMESTAMP(DATE(b.check_in_date), COALESCE(b.check_in_time, '14:00:00')) < TIMESTAMP(?)
-              AND TIMESTAMP(DATE(b.check_out_date), COALESCE(b.check_out_time, '11:00:00')) > TIMESTAMP(?)`;
+              AND TIMESTAMP(DATE(b.check_out_date), COALESCE(b.check_out_time, '12:00:00')) > TIMESTAMP(?)`;
   if (excludeBookingId) { sql1 += ' AND b.id != ?'; p1.push(excludeBookingId); }
   sql1 += ' FOR UPDATE';
   const [r1] = await conn.execute(sql1, p1);
@@ -84,7 +84,7 @@ async function checkRoomConflictInTx(
               WHERE br.room_id = ?
               AND b.status NOT IN ('cancelled', 'checked_out')
               AND TIMESTAMP(DATE(b.check_in_date), COALESCE(b.check_in_time, '14:00:00')) < TIMESTAMP(?)
-              AND TIMESTAMP(DATE(b.check_out_date), COALESCE(b.check_out_time, '11:00:00')) > TIMESTAMP(?)`;
+              AND TIMESTAMP(DATE(b.check_out_date), COALESCE(b.check_out_time, '12:00:00')) > TIMESTAMP(?)`;
   if (excludeBookingId) { sql2 += ' AND b.id != ?'; p2.push(excludeBookingId); }
   sql2 += ' FOR UPDATE';
   const [r2] = await conn.execute(sql2, p2);
@@ -186,7 +186,7 @@ async function create(req, res) {
   const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
   const normalizeTime = (t, fallback) => (t && TIME_RE.test(t)) ? (t.length === 5 ? `${t}:00` : t) : fallback;
   const ciTime = normalizeTime(checkInTime, '14:00:00');
-  const coTime = normalizeTime(checkOutTime, '11:00:00');
+  const coTime = normalizeTime(checkOutTime, '12:00:00');
 
   // Validation
   if (!checkInDate || !checkOutDate) {
@@ -390,7 +390,7 @@ async function update(req, res) {
     const newCheckIn = newVals.check_in_date || formatDateString(cur.check_in_date);
     const newCheckOut = newVals.check_out_date || formatDateString(cur.check_out_date);
     const newCheckInTime = newVals.check_in_time || cur.check_in_time || '14:00:00';
-    const newCheckOutTime = newVals.check_out_time || cur.check_out_time || '11:00:00';
+    const newCheckOutTime = newVals.check_out_time || cur.check_out_time || '12:00:00';
     const newStatus = newVals.status || cur.status;
 
     if (newCheckOut <= newCheckIn) {
@@ -502,7 +502,7 @@ async function checkIn(req, res) {
     const bookingCheckIn = formatDateString(booking.check_in_date);
     const bookingCheckOut = formatDateString(booking.check_out_date);
     const bookingCheckInTime = booking.check_in_time || '14:00:00';
-    const bookingCheckOutTime = booking.check_out_time || '11:00:00';
+    const bookingCheckOutTime = booking.check_out_time || '12:00:00';
 
     if (booking.room_id) {
       const conflict = await checkRoomConflictInTx(
@@ -821,7 +821,7 @@ async function addRoom(req, res) {
 
     const conflict = await checkRoomConflictInTx(
       conn, roomId, formatDateString(check_in_date), formatDateString(check_out_date), bookingId,
-      check_in_time || '14:00:00', check_out_time || '11:00:00'
+      check_in_time || '14:00:00', check_out_time || '12:00:00'
     );
     if (conflict.conflict) {
       await conn.rollback();

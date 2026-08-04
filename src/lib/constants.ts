@@ -1,6 +1,6 @@
 // Check-in/Check-out times
 export const DEFAULT_CHECK_IN_TIME = '14:00';
-export const DEFAULT_CHECK_OUT_TIME = '11:00';
+export const DEFAULT_CHECK_OUT_TIME = '12:00';
 
 // Currency formatting
 export const formatCurrency = (amount: number | string | undefined | null): string => {

@@ -44,13 +44,13 @@ export function useCheckInOutReminder(
 
 /**
  * Compute urgency for a check-in/out item based on current time.
- * Check-in default 14:00, check-out default 11:00 (Vietnam time).
+ * Check-in default 14:00, check-out default 12:00 (Vietnam time).
  */
 export function getReminderUrgency(type: 'in' | 'out'): 'normal' | 'urgent' {
   const now = new Date();
   const hour = now.getHours();
   const minute = now.getMinutes();
   const currentMinutes = hour * 60 + minute;
-  const threshold = type === 'in' ? 14 * 60 : 11 * 60;
+  const threshold = type === 'in' ? 14 * 60 : 12 * 60;
   return currentMinutes > threshold ? 'urgent' : 'normal';
 }
