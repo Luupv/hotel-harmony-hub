@@ -856,6 +856,7 @@ module.exports = {
   syncAll,
   syncOne,
   syncSource,
+  syncSourceWithRetry,
   recordSyncError,
   ensureSyncStatusColumns,
   getExternalBookings,
