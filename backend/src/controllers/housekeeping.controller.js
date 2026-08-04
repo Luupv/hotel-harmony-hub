@@ -52,7 +52,7 @@ async function ensureHousekeepingSchema() {
 
     // Đồng bộ collation với các bảng cũ (bookings/rooms dùng utf8mb4_unicode_ci).
     // Bảng tạo trước đây có thể là utf8mb4_general_ci → gây lỗi "Illegal mix of collations" khi JOIN.
-    for (const t of ['housekeeping_tasks', 'housekeeping_assignments']) {
+    for (const t of ['housekeeping_tasks', 'housekeeping_assignments', 'housekeeping_rates']) {
       try {
         const rows = await query(
           `SELECT TABLE_COLLATION AS c FROM information_schema.TABLES
