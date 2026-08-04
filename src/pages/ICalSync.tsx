@@ -49,6 +49,9 @@ export default function ICalSync() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [sources, setSources] = useState<IcalSource[]>([]);
   const [extBookings, setExtBookings] = useState<ExternalBooking[]>([]);
+  const [holidayLocks, setHolidayLocks] = useState<{ name: string; start: string; end: string }[]>([]);
+  const [holidayBuffer, setHolidayBuffer] = useState<number>(5);
+
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isWebhookSyncing, setIsWebhookSyncing] = useState(false);
@@ -72,20 +75,25 @@ export default function ICalSync() {
 
   const fetchData = async () => {
     try {
-      const [roomsRes, sourcesRes, extRes] = await Promise.all([
+      const [roomsRes, sourcesRes, extRes, holidayRes] = await Promise.all([
         roomsApi.getAll(),
         icalApi.getSources(),
         icalApi.getExternalBookings(),
+        icalApi.getHolidayLocks().catch(() => ({ data: null })),
       ]);
       setRooms(roomsRes.data || []);
       setSources(sourcesRes.data || []);
       setExtBookings(extRes.data || []);
+      const hd: any = (holidayRes as any)?.data;
+      setHolidayLocks(hd?.locks || []);
+      if (hd?.bufferDays != null) setHolidayBuffer(hd.bufferDays);
     } catch (error) {
       console.error('Error fetching iCal data:', error);
     } finally {
       setIsLoading(false);
     }
   };
+
 
   useEffect(() => { fetchData(); }, []);
 
@@ -661,6 +669,36 @@ function writeCalendar_(ss, cal, syncedAt) {
           )}
         </CardContent>
       </Card>
+
+      {/* Holiday locks pushed to OTA */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><CalendarSync className="h-5 w-5" />Khóa lịch ngày lễ ({holidayLocks.length})</CardTitle>
+          <CardDescription>
+            Các mốc lễ dưới đây được tự động chèn vào feed iCal của mọi phòng (đệm ±{holidayBuffer} ngày), nên OTA sẽ không nhận khách trong khoảng này.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {holidayLocks.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Chưa có mốc lễ nào sắp tới đang được khóa.</p>
+          ) : (
+            <div className="space-y-2">
+              {holidayLocks.map((h, i) => (
+                <div key={`${h.start}-${i}`} className="flex items-center justify-between p-3 rounded-lg border bg-card gap-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge variant="secondary">🔒 Khóa lễ</Badge>
+                    <span className="font-medium">{h.name}</span>
+                  </div>
+                  <div className="text-sm text-right shrink-0">
+                    <p>{formatDate(h.start)} → {formatDate(h.end)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
 
       {/* External Bookings */}
       {extBookings.length > 0 && (
