@@ -52,3 +52,31 @@ describe('room suggestions with boundary times', () => {
     expect(after.singles).toHaveLength(0);
   });
 });
+describe('back-to-back stays with flexible hours', () => {
+  const earlyIn = [{
+    id: 'booking-2',
+    room_id: room.id,
+    check_in_date: '2026-08-05',
+    check_out_date: '2026-08-06',
+    check_in_time: '05:00:00',
+    check_out_time: '12:00:00',
+    guest_name: 'Khách B',
+    status: 'pending',
+  }];
+
+  it('allows 04/08 14:00 → 05/08 04:00 when the next guest arrives 05/08 05:00', () => {
+    const result = computeRoomSuggestions([room], earlyIn, '2026-08-04', '2026-08-05', {
+      checkInTime: '14:00',
+      checkOutTime: '04:00',
+    });
+    expect(result.singles.map(r => r.id)).toContain(room.id);
+  });
+
+  it('still blocks when the requested checkout 06:00 overlaps the 05:00 arrival', () => {
+    const result = computeRoomSuggestions([room], earlyIn, '2026-08-04', '2026-08-05', {
+      checkInTime: '14:00',
+      checkOutTime: '06:00',
+    });
+    expect(result.singles).toHaveLength(0);
+  });
+});
