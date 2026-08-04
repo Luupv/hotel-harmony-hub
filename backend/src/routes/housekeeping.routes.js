@@ -18,6 +18,8 @@ function requireHousekeepingAccess(req, res, next) {
 }
 
 router.get('/', ctrl.getRoomStatus);
+router.get('/upcoming', ctrl.getUpcoming);
+
 
 router.post('/rooms/:roomId/clean', requireHousekeepingAccess, [
   param('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
