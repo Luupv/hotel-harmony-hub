@@ -23,7 +23,7 @@ import { calculateRoomPrice, calculateMotorbikePrice } from '@/lib/pricing';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { rooms as roomsData, bookings as bookingsData } from '@/lib/data';
-import { computeRoomSuggestions } from '@/lib/roomSuggestions';
+import { computeRoomSuggestions, computeFlexibleSuggestions } from '@/lib/roomSuggestions';
 
 interface Room {
   id: string;
