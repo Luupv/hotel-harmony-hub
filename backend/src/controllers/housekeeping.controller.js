@@ -155,6 +155,51 @@ const getRoomStatus = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+// GET /api/housekeeping/upcoming?date=YYYY-MM-DD — phòng sẽ cần dọn (mặc định: ngày mai)
+const getUpcoming = asyncHandler(async (req, res) => {
+  const today = getVietnamToday();
+  let date = req.query.date;
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
+    const d = new Date(`${today}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    date = d.toISOString().slice(0, 10);
+  }
+
+  const rows = await query(
+    `SELECT r.id AS room_id, r.room_number, b.id AS booking_id, b.guest_name,
+            b.check_in_date, b.check_out_date, b.status
+     FROM bookings b
+     JOIN rooms r ON r.id = b.room_id
+     WHERE b.check_out_date = ? AND b.status IN ('confirmed','checked_in')
+     UNION
+     SELECT r.id AS room_id, r.room_number, b.id AS booking_id, b.guest_name,
+            b.check_in_date, b.check_out_date, b.status
+     FROM booking_rooms br
+     JOIN bookings b ON b.id = br.booking_id
+     JOIN rooms r ON r.id = br.room_id
+     WHERE b.check_out_date = ? AND b.status IN ('confirmed','checked_in')`,
+    [date, date]
+  );
+
+  rows.sort((a, b) =>
+    String(a.room_number).localeCompare(String(b.room_number), 'vi', { numeric: true })
+  );
+
+  res.json({
+    date,
+    rooms: rows.map((r) => ({
+      roomId: r.room_id,
+      roomNumber: r.room_number,
+      bookingId: r.booking_id,
+      guestName: r.guest_name,
+      checkInDate: r.check_in_date,
+      checkOutDate: r.check_out_date,
+      bookingStatus: r.status,
+    })),
+  });
+});
+
+
 
 // POST /api/housekeeping/rooms/:roomId/clean — đánh dấu đã dọn
 const markClean = asyncHandler(async (req, res) => {
