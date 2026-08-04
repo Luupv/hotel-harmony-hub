@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Sparkles, RefreshCw, CheckCircle2, BedDouble, CalendarClock } from 'lucide-react';
+import { Sparkles, RefreshCw, CheckCircle2, BedDouble, CalendarClock, UserCheck, Hand } from 'lucide-react';
 import { formatDate } from '@/lib/constants';
 
 interface RoomStatusItem {
@@ -32,10 +32,12 @@ interface UpcomingRoom {
   guestName: string | null;
   checkOutDate: string;
   bookingStatus: string;
+  assignedTo: string | null;
+  assignedToName: string | null;
 }
 
 export default function RoomStatus() {
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const canUpdate = role === 'admin' || role === 'staff' || role === 'housekeeping';
   const [rooms, setRooms] = useState<RoomStatusItem[]>([]);
   const [upcoming, setUpcoming] = useState<UpcomingRoom[]>([]);
@@ -68,6 +70,27 @@ export default function RoomStatus() {
     return () => clearInterval(t);
   }, []);
 
+
+  const handleClaim = async (room: UpcomingRoom, claim: boolean) => {
+    if (!canUpdate || !upcomingDate) return;
+    setPendingId(`assign-${room.roomId}`);
+    try {
+      const { error } = claim
+        ? await housekeepingApi.claimAssignment({
+            roomId: room.roomId,
+            date: upcomingDate,
+            bookingId: room.bookingId,
+          })
+        : await housekeepingApi.releaseAssignment({ roomId: room.roomId, date: upcomingDate });
+      if (error) throw error;
+      toast.success(claim ? `Bạn đã nhận dọn phòng ${room.roomNumber}` : 'Đã hủy nhận việc');
+      await load();
+    } catch (err: any) {
+      toast.error(err?.message || 'Không cập nhật được nhận việc');
+    } finally {
+      setPendingId(null);
+    }
+  };
 
   const dirtyRooms = useMemo(() => rooms.filter((r) => r.status !== 'clean'), [rooms]);
   const cleanRooms = useMemo(() => rooms.filter((r) => r.status === 'clean'), [rooms]);
@@ -142,9 +165,41 @@ export default function RoomStatus() {
                   {formatDate(room.checkOutDate)}
                 </p>
               </div>
-              <Badge variant="outline" className="text-[10px]">
-                {room.bookingStatus === 'checked_in' ? 'Đang ở' : 'Đã xác nhận'}
-              </Badge>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <Badge variant="outline" className="text-[10px]">
+                  {room.bookingStatus === 'checked_in' ? 'Đang ở' : 'Đã xác nhận'}
+                </Badge>
+                {room.assignedToName ? (
+                  <>
+                    <Badge className="text-[10px] gap-1">
+                      <UserCheck className="h-3 w-3" aria-hidden="true" />
+                      {room.assignedToName}
+                    </Badge>
+                    {canUpdate && (room.assignedTo === user?.id || role === 'admin') && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pendingId === `assign-${room.roomId}`}
+                        onClick={() => handleClaim(room, false)}
+                      >
+                        Hủy
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  canUpdate && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={pendingId === `assign-${room.roomId}`}
+                      onClick={() => handleClaim(room, true)}
+                    >
+                      <Hand className="h-4 w-4 mr-1" aria-hidden="true" />
+                      Nhận dọn
+                    </Button>
+                  )
+                )}
+              </div>
             </div>
           ))}
         </CardContent>
