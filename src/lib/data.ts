@@ -24,8 +24,8 @@ export const rooms = {
     return { data: mapped, error };
   },
 
-  async getAvailable(checkIn: string, checkOut: string, checkInTime = '14:00', checkOutTime = '12:00'): Promise<QueryResult<any[]>> {
-    const { data, error } = await roomsApi.getAvailable(checkIn, checkOut, checkInTime, checkOutTime);
+  async getAvailable(checkIn: string, checkOut: string, checkInTime = '14:00', checkOutTime = '12:00', mode: 'strict' | 'exact' = 'strict'): Promise<QueryResult<any[]>> {
+    const { data, error } = await roomsApi.getAvailable(checkIn, checkOut, checkInTime, checkOutTime, mode);
 
     // Map room_type info same as getAll for consistency
     const mapped = (data || []).map((r: any) => ({

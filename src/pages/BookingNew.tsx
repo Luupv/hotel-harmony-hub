@@ -106,6 +106,8 @@ export default function BookingNew() {
   const [bookingsReady, setBookingsReady] = useState(false);
   const [serverAvailableIds, setServerAvailableIds] = useState<Set<string> | null>(null);
   const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
+  // Phòng trống nếu tính CHÍNH XÁC theo giờ (không đệm ngày cho nhận sớm/trả trễ)
+  const [serverExactIds, setServerExactIds] = useState<Set<string> | null>(null);
 
   const [motorbikes, setMotorbikes] = useState<Motorbike[]>([]);
   const [roomPricePresets, setRoomPricePresets] = useState<PricePreset[]>([]);
@@ -213,10 +215,40 @@ export default function BookingNew() {
     selectedRooms,
   ]);
 
+  // Phòng chỉ vướng vì quy tắc đệm ngày (nhận sớm chặn đêm trước / trả trễ chặn
+  // ngày sau) — vẫn dùng được nếu chấp nhận rủi ro OTA, nên đưa xuống mục linh hoạt.
+  const bufferSuggestions = useMemo(() => {
+    if (!serverExactIds || !serverAvailableIds) return [] as typeof flexibleSuggestions;
+    const inT = (formData.check_in_time || DEFAULT_CHECK_IN_TIME).slice(0, 5);
+    const outT = (formData.check_out_time || DEFAULT_CHECK_OUT_TIME).slice(0, 5);
+    const selected = new Set(selectedRooms.map((sr) => sr.roomId));
+    return allRooms
+      .filter(
+        (r) => serverExactIds.has(r.id) && !serverAvailableIds.has(r.id) && !selected.has(r.id)
+      )
+      .map((r) => {
+        const reasons: string[] = [];
+        if (inT < '14:00') reasons.push(`Nhận sớm ${inT} → hệ thống chặn thêm đêm hôm trước trên OTA.`);
+        if (outT > '12:00') reasons.push(`Trả trễ ${outT} → hệ thống chặn thêm ngày hôm sau trên OTA.`);
+        if (reasons.length === 0) reasons.push('Chỉ vướng ở ranh giới ngày liền kề.');
+        return { room: r as any, reasons };
+      });
+  }, [allRooms, serverExactIds, serverAvailableIds, formData.check_in_time, formData.check_out_time, selectedRooms]);
+
+  const allFlexSuggestions = useMemo(() => {
+    const map = new Map<string, { room: any; reasons: string[] }>();
+    for (const f of [...flexibleSuggestions, ...bufferSuggestions]) {
+      const cur = map.get(f.room.id);
+      if (cur) cur.reasons = Array.from(new Set([...cur.reasons, ...f.reasons]));
+      else map.set(f.room.id, { room: f.room, reasons: [...f.reasons] });
+    }
+    return Array.from(map.values());
+  }, [flexibleSuggestions, bufferSuggestions]);
+
   // Phòng cần "giờ linh hoạt" phải bị loại khỏi danh sách gợi ý chính
   const flexRoomIds = useMemo(
-    () => new Set(flexibleSuggestions.map((f) => f.room.id)),
-    [flexibleSuggestions]
+    () => new Set(allFlexSuggestions.map((f) => f.room.id)),
+    [allFlexSuggestions]
   );
   const strictSingles = useMemo(
     () =>
@@ -394,26 +426,28 @@ export default function BookingNew() {
     const { check_in_date, check_out_date, check_in_time, check_out_time } = formData;
     if (!check_in_date || !check_out_date || check_in_date >= check_out_date) {
       setServerAvailableIds(null);
+      setServerExactIds(null);
       return;
     }
     let cancelled = false;
     setIsCheckingAvailability(true);
     const timer = setTimeout(async () => {
       try {
-        const { data, error } = await roomsData.getAvailable(
-          check_in_date,
-          check_out_date,
-          (check_in_time || DEFAULT_CHECK_IN_TIME).slice(0, 5),
-          (check_out_time || DEFAULT_CHECK_OUT_TIME).slice(0, 5)
-        );
+        const inT = (check_in_time || DEFAULT_CHECK_IN_TIME).slice(0, 5);
+        const outT = (check_out_time || DEFAULT_CHECK_OUT_TIME).slice(0, 5);
+        const [strictRes, exactRes] = await Promise.all([
+          roomsData.getAvailable(check_in_date, check_out_date, inT, outT, 'strict'),
+          roomsData.getAvailable(check_in_date, check_out_date, inT, outT, 'exact'),
+        ]);
         if (cancelled) return;
-        if (error) {
-          setServerAvailableIds(null);
-        } else {
-          setServerAvailableIds(new Set(((data as Room[]) || []).map((r) => r.id)));
-        }
+        setServerAvailableIds(
+          strictRes.error ? null : new Set(((strictRes.data as Room[]) || []).map((r) => r.id))
+        );
+        setServerExactIds(
+          exactRes.error ? null : new Set(((exactRes.data as Room[]) || []).map((r) => r.id))
+        );
       } catch {
-        if (!cancelled) setServerAvailableIds(null);
+        if (!cancelled) { setServerAvailableIds(null); setServerExactIds(null); }
       } finally {
         if (!cancelled) setIsCheckingAvailability(false);
       }
@@ -977,7 +1011,7 @@ export default function BookingNew() {
 
                 {/* Gợi ý theo giờ linh hoạt */}
                 {formData.check_in_date && formData.check_out_date && bookingsReady && !isLoadingBookings &&
-                  flexibleSuggestions.length > 0 && (
+                  allFlexSuggestions.length > 0 && (
                     <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 space-y-2">
                       <div className="text-sm font-medium flex items-center gap-2">
                         <AlertCircle className="h-4 w-4 text-amber-600" />
@@ -991,7 +1025,7 @@ export default function BookingNew() {
                       </div>
 
                       <div className="space-y-1">
-                        {flexibleSuggestions.map((f) => (
+                        {allFlexSuggestions.map((f) => (
                           <div
                             key={f.room.id}
                             className="flex flex-wrap items-center justify-between gap-2 rounded border bg-background px-2 py-1.5 text-sm"

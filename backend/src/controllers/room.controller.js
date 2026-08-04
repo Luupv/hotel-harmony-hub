@@ -33,50 +33,105 @@ async function getAll(req, res) {
   }
 }
 
+const STANDARD_CHECK_IN = '14:00';
+const STANDARD_CHECK_OUT = '12:00';
+
+function hhmm(t, fallback) {
+  return String(t || fallback).slice(0, 5);
+}
+
+function shiftDate(dateStr, days) {
+  const [y, m, d] = String(dateStr).slice(0, 10).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Cùng quy tắc với iCal: nhận sớm (< 14:00) chiếm luôn đêm hôm trước,
+ * trả trễ (> 12:00) chiếm luôn ngày hôm sau.
+ */
+function expandRequest(checkIn, checkInTime, checkOut, checkOutTime) {
+  const inT = hhmm(checkInTime, STANDARD_CHECK_IN);
+  const outT = hhmm(checkOutTime, STANDARD_CHECK_OUT);
+  return {
+    start: inT < STANDARD_CHECK_IN
+      ? `${shiftDate(checkIn, -1)} ${STANDARD_CHECK_IN}:00`
+      : `${String(checkIn).slice(0, 10)} ${inT}:00`,
+    end: outT > STANDARD_CHECK_OUT
+      ? `${shiftDate(checkOut, 1)} ${STANDARD_CHECK_OUT}:00`
+      : `${String(checkOut).slice(0, 10)} ${outT}:00`,
+  };
+}
+
+// Biểu thức SQL tính khoảng chiếm phòng thực tế của 1 booking (có đệm ngày)
+function occStart(alias, expand) {
+  const p = alias ? `${alias}.` : '';
+  const exact = `CONCAT(DATE(${p}check_in_date), ' ', COALESCE(${p}check_in_time, '14:00:00'))`;
+  if (!expand) return exact;
+  return `IF(COALESCE(${p}check_in_time, '14:00:00') < '14:00:00',
+            CONCAT(DATE_SUB(DATE(${p}check_in_date), INTERVAL 1 DAY), ' 14:00:00'),
+            ${exact})`;
+}
+
+function occEnd(alias, expand) {
+  const p = alias ? `${alias}.` : '';
+  const exact = `CONCAT(DATE(${p}check_out_date), ' ', COALESCE(${p}check_out_time, '12:00:00'))`;
+  if (!expand) return exact;
+  return `IF(COALESCE(${p}check_out_time, '12:00:00') > '12:00:00',
+            CONCAT(DATE_ADD(DATE(${p}check_out_date), INTERVAL 1 DAY), ' 12:00:00'),
+            ${exact})`;
+}
+
+async function queryAvailableRooms({ checkIn, checkOut, checkInTime, checkOutTime, expand }) {
+  const { start, end } = expand
+    ? expandRequest(checkIn, checkInTime, checkOut, checkOutTime)
+    : {
+        start: `${String(checkIn).slice(0, 10)} ${hhmm(checkInTime, STANDARD_CHECK_IN)}:00`,
+        end: `${String(checkOut).slice(0, 10)} ${hhmm(checkOutTime, STANDARD_CHECK_OUT)}:00`,
+      };
+
+  return query(
+    `SELECT r.*, rt.name as room_type_name, rt.base_price
+     FROM rooms r
+     LEFT JOIN room_types rt ON r.room_type_id = rt.id
+     WHERE r.status = 'available'
+     AND r.id NOT IN (
+       SELECT DISTINCT room_id
+       FROM bookings
+       WHERE room_id IS NOT NULL
+       AND status NOT IN ('cancelled', 'checked_out')
+         AND ${occStart(null, expand)} < ?
+         AND ${occEnd(null, expand)} > ?
+     )
+     AND r.id NOT IN (
+       SELECT DISTINCT br.room_id
+       FROM booking_rooms br
+       INNER JOIN bookings b ON br.booking_id = b.id
+       WHERE b.status NOT IN ('cancelled', 'checked_out')
+         AND ${occStart('b', expand)} < ?
+         AND ${occEnd('b', expand)} > ?
+     )
+     AND r.id NOT IN (
+       SELECT DISTINCT room_id
+       FROM external_bookings
+       WHERE DATE(check_in_date) < DATE(?)
+       AND DATE(check_out_date) > DATE(?)
+     )
+     ORDER BY r.room_number ASC`,
+    [end, start, end, start, end.slice(0, 10), start.slice(0, 10)]
+  );
+}
+
 async function getAvailable(req, res) {
   try {
-    const { checkIn, checkOut, checkInTime = '14:00', checkOutTime = '12:00' } = req.query;
+    const { checkIn, checkOut, checkInTime = '14:00', checkOutTime = '12:00', mode = 'strict' } = req.query;
 
     if (!checkIn || !checkOut) {
       return res.status(400).json({ error: 'Vui lòng cung cấp ngày nhận và trả phòng' });
     }
 
-    // Get rooms that are available and not booked during the period
-    // Check both main bookings.room_id AND booking_rooms table
-    // Overlap condition: existing.check_in < new.check_out AND existing.check_out > new.check_in
-    const rooms = await query(
-      `SELECT r.*, rt.name as room_type_name, rt.base_price
-       FROM rooms r
-       LEFT JOIN room_types rt ON r.room_type_id = rt.id
-       WHERE r.status = 'available'
-       AND r.id NOT IN (
-         -- Main room in bookings
-         SELECT DISTINCT room_id 
-         FROM bookings 
-         WHERE room_id IS NOT NULL
-         AND status NOT IN ('cancelled', 'checked_out')
-           AND CONCAT(DATE(check_in_date), ' ', COALESCE(check_in_time, '14:00:00')) < CONCAT(DATE(?), ' ', ?)
-           AND CONCAT(DATE(check_out_date), ' ', COALESCE(check_out_time, '12:00:00')) > CONCAT(DATE(?), ' ', ?)
-       )
-       AND r.id NOT IN (
-         -- Additional rooms in booking_rooms
-         SELECT DISTINCT br.room_id 
-         FROM booking_rooms br
-         INNER JOIN bookings b ON br.booking_id = b.id
-         WHERE b.status NOT IN ('cancelled', 'checked_out')
-           AND CONCAT(DATE(b.check_in_date), ' ', COALESCE(b.check_in_time, '14:00:00')) < CONCAT(DATE(?), ' ', ?)
-           AND CONCAT(DATE(b.check_out_date), ' ', COALESCE(b.check_out_time, '12:00:00')) > CONCAT(DATE(?), ' ', ?)
-       )
-       AND r.id NOT IN (
-         -- External bookings from OTA iCal
-         SELECT DISTINCT room_id
-         FROM external_bookings
-         WHERE DATE(check_in_date) < DATE(?)
-         AND DATE(check_out_date) > DATE(?)
-       )
-       ORDER BY r.room_number ASC`,
-       [checkOut, checkOutTime, checkIn, checkInTime, checkOut, checkOutTime, checkIn, checkInTime, checkOut, checkIn]
-    );
+    const expand = mode !== 'exact';
+    const rooms = await queryAvailableRooms({ checkIn, checkOut, checkInTime, checkOutTime, expand });
 
     res.json(rooms);
   } catch (error) {

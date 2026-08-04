@@ -17,6 +17,7 @@ router.get('/available', [
   queryValidator('checkOut').isDate().withMessage('Ngày check-out không hợp lệ'),
   queryValidator('checkInTime').optional().matches(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/).withMessage('Giờ check-in không hợp lệ'),
   queryValidator('checkOutTime').optional().matches(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/).withMessage('Giờ check-out không hợp lệ'),
+  queryValidator('mode').optional().isIn(['strict', 'exact']).withMessage('Chế độ không hợp lệ'),
   validate
 ], roomController.getAvailable);
 
