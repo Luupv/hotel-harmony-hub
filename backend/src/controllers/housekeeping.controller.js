@@ -72,6 +72,7 @@ async function createTasksForBooking(bookingId, conn = null) {
       [bookingId, bookingId]
     );
 
+    let created = 0;
     for (const r of rooms) {
       // Không tạo trùng nếu phòng đang có task chưa dọn
       const open = await exec(
@@ -85,11 +86,14 @@ async function createTasksForBooking(bookingId, conn = null) {
          VALUES (?, ?, ?, 'dirty', 'checkout')`,
         [uuidv4(), r.room_id, bookingId]
       );
+      created += 1;
     }
+    console.log(`🧹 Housekeeping: booking ${bookingId} → ${rooms.length} phòng, tạo ${created} task cần dọn`);
   } catch (err) {
     // Không được làm hỏng luồng check-out vì lỗi buồng phòng
-    console.error('Housekeeping task creation error:', err.message);
+    console.error('Housekeeping task creation error:', err.message, err.code || '');
   }
+
 }
 
 // GET /api/housekeeping — danh sách tình trạng tất cả phòng
