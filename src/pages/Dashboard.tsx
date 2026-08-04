@@ -45,7 +45,7 @@ import { useCheckInOutReminder } from '@/hooks/useCheckInOutReminder';
 import { cn } from '@/lib/utils';
 import { OtaBadge } from '@/components/OtaBadge';
 import { computeRoomSuggestions, type SuggestBooking, type SuggestRoom } from '@/lib/roomSuggestions';
-import { bookingBlocksCalendarNight, isLateCheckOutOnDate, checkOutTimeOf, isEarlyCheckInOnDate, checkInTimeOf } from '@/lib/calendarAvailability';
+import { bookingBlocksCalendarNight, isLateCheckOutOnDate, checkOutTimeOf, isEarlyCheckInOnDate, checkInTimeOf, addOneDay } from '@/lib/calendarAvailability';
 import { Sparkles } from 'lucide-react';
 
 
