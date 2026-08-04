@@ -150,8 +150,6 @@ export default function CalendarPage() {
         // Vì vậy booking nhận 04:00 ngày D+1 vẫn chặn đêm D, và booking trả 21:00
         // ngày D+1 vẫn chặn đêm D+1.
         const nextDateStr = addOneDay(dateStr);
-        const stayStart = `${dateStr} 14:00`;
-        const stayEnd = `${nextDateStr} 11:00`;
         const dayBookingIds = new Set<string>();
         bookings.forEach((b) => {
           if (bookingBlocksCalendarNight(b, dateStr)) {
