@@ -184,7 +184,7 @@ const getRoomStatus = asyncHandler(async (req, res) => {
               t.cleaned_at, t.cleaned_by_name, t.note, t.booking_id,
               b.guest_name, b.check_out_date
        FROM housekeeping_tasks t
-       LEFT JOIN bookings b ON b.id = t.booking_id
+       LEFT JOIN bookings b ON b.id = t.booking_id COLLATE utf8mb4_unicode_ci
        WHERE t.id = (
          SELECT h.id FROM housekeeping_tasks h
          WHERE h.room_id = t.room_id
