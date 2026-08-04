@@ -232,35 +232,14 @@ async function exportRoomCalendar(req, res) {
     }
 
     // Thêm các khối khóa ngày lễ Việt Nam (± N ngày) để chặn OTA
-    // - Danh sách lễ cố định trong utils/vietnamHolidays.js
-    // - Kết hợp thêm các mốc lễ do admin tự thêm trong bảng `holidays`
-    const today = getVietnamToday();
-    const holidayRanges = await getHolidayLockRanges(HOLIDAY_LOCK_BUFFER_DAYS);
+    const holidayBlocks = (await buildHolidayLocks()).map((r, idx) => ({
+      id: `holiday-${roomId}-${idx}-${r.start}`,
+      guest_name: `🔒 Khóa lễ: ${r.name}`,
+      check_in_date: r.start,
+      // DTEND trong iCal là exclusive nên +1 ngày để bao trọn ngày cuối
+      check_out_date: addDays(r.end, 1),
+    }));
 
-    try {
-      const customHolidays = await query(
-        'SELECT name, start_date, end_date FROM holidays WHERE end_date >= CURDATE()'
-      );
-      for (const h of customHolidays) {
-        holidayRanges.push({
-          name: h.name || 'Ngày lễ',
-          start: addDays(formatDateString(h.start_date), -HOLIDAY_LOCK_BUFFER_DAYS),
-          end: addDays(formatDateString(h.end_date), HOLIDAY_LOCK_BUFFER_DAYS),
-        });
-      }
-    } catch (e) {
-      // Nếu bảng holidays không tồn tại thì bỏ qua
-    }
-
-    const holidayBlocks = holidayRanges
-      .filter(r => r.end >= today)
-      .map((r, idx) => ({
-        id: `holiday-${roomId}-${idx}-${r.start}`,
-        guest_name: `🔒 Khóa lễ: ${r.name}`,
-        check_in_date: r.start,
-        // DTEND trong iCal là exclusive nên +1 ngày để bao trọn ngày cuối
-        check_out_date: addDays(r.end, 1),
-      }));
 
     const ical = generateIcalFeed(rooms[0].room_number, [...allBookings, ...holidayBlocks], roomId);
 
