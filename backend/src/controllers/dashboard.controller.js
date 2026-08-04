@@ -171,12 +171,14 @@ async function getCalendarData(req, res) {
     // Bỏ DATE() wrap trên cột — cho phép MySQL dùng index range scan.
     const [bookings, rooms] = await Promise.all([
       query(`
-        SELECT b.id, b.room_id, b.guest_name, b.check_in_date, b.check_out_date, b.status,
+        SELECT b.id, b.room_id, b.guest_name, b.check_in_date, b.check_out_date,
+               b.check_in_time, b.check_out_time, b.status,
                b.notes, b.room_locked, b.linked_booking_id,
                r.room_number
         FROM bookings b
         LEFT JOIN rooms r ON b.room_id = r.id
-        WHERE b.check_out_date >= ? AND b.check_in_date <= ?
+         WHERE b.check_out_date >= DATE_SUB(?, INTERVAL 1 DAY)
+           AND b.check_in_date <= DATE_ADD(?, INTERVAL 1 DAY)
           AND b.status != 'cancelled'
         ORDER BY b.check_in_date ASC
       `, [startDate, endDate]),
@@ -203,7 +205,8 @@ async function getCalendarData(req, res) {
              r.room_number
       FROM external_bookings eb
       LEFT JOIN rooms r ON eb.room_id = r.id
-      WHERE eb.check_out_date >= ? AND eb.check_in_date <= ?
+       WHERE eb.check_out_date >= DATE_SUB(?, INTERVAL 1 DAY)
+         AND eb.check_in_date <= DATE_ADD(?, INTERVAL 1 DAY)
     `, [startDate, endDate]);
 
     res.json({

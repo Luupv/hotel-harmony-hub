@@ -16,6 +16,7 @@ import { ChevronLeft, ChevronRight, BedDouble, CheckCircle2, XCircle, X, Lock } 
 import { cn } from '@/lib/utils';
 import { formatDate } from '@/lib/constants';
 import { formatLocalDateString } from '@/lib/pricing';
+import { addOneDay, bookingBlocksCalendarNight } from '@/lib/calendarAvailability';
 
 
 interface RoomType {
@@ -37,6 +38,15 @@ interface BookingInfo {
   room_id: string;
   room_number: string;
   status: string;
+  check_in_date: string;
+  check_in_time?: string | null;
+  check_out_date: string;
+  check_out_time?: string | null;
+}
+
+interface ExternalBookingInfo {
+  id: string;
+  room_id: string;
   check_in_date: string;
   check_out_date: string;
 }
@@ -103,6 +113,7 @@ export default function CalendarPage() {
       const roomTypes: RoomType[] = roomTypesResult.data || [];
       const bookings: BookingInfo[] = calendarResult.data?.bookings || [];
       const bookingRooms: Array<{ booking_id: string; room_id: string; room_number: string }> = calendarResult.data?.bookingRooms || [];
+      const externalBookings: ExternalBookingInfo[] = calendarResult.data?.externalBookings || [];
 
       // Build a map: room_id -> Set of booking IDs that occupy it
       const roomToBookingIds = new Map<string, Set<string>>();
@@ -135,13 +146,13 @@ export default function CalendarPage() {
         const currentDay = new Date(d);
         const dateStr = formatLocalDateString(currentDay);
 
-        // Find all bookings active on this day (using main room_id)
+        // Mỗi ô lịch đại diện cho một đêm tiêu chuẩn: 14:00 ngày D → 11:00 ngày D+1.
+        // Vì vậy booking nhận 04:00 ngày D+1 vẫn chặn đêm D, và booking trả 21:00
+        // ngày D+1 vẫn chặn đêm D+1.
+        const nextDateStr = addOneDay(dateStr);
         const dayBookingIds = new Set<string>();
-        // Check main room bookings
         bookings.forEach((b) => {
-          const checkIn = b.check_in_date;
-          const checkOut = b.check_out_date;
-          if (dateStr >= checkIn && dateStr < checkOut) {
+          if (bookingBlocksCalendarNight(b, dateStr)) {
             dayBookingIds.add(b.id);
           }
         });
@@ -160,11 +171,25 @@ export default function CalendarPage() {
           }
         });
 
+        // OTA/iCal blocks are date-based, so they occupy every standard night
+        // whose date interval intersects the external block.
+        externalBookings.forEach((external) => {
+          if (external.check_in_date < nextDateStr && external.check_out_date > dateStr) {
+            bookedRoomIds.add(external.room_id);
+          }
+        });
+
+        // Chỉ đếm các phòng đang vận hành trong tổng số phòng của lịch.
+        const activeRoomIds = new Set(rooms.map(room => room.id));
+        const activeBookedRoomIds = new Set(
+          [...bookedRoomIds].filter(roomId => activeRoomIds.has(roomId))
+        );
+
         // Calculate availability by room type
         const roomTypeAvailability = roomTypes.map(rt => {
           const roomsOfType = rooms.filter(r => r.room_type_id === rt.id);
-          const availableRoomsOfType = roomsOfType.filter(r => !bookedRoomIds.has(r.id));
-          const bookedRoomsOfType = roomsOfType.filter(r => bookedRoomIds.has(r.id));
+          const availableRoomsOfType = roomsOfType.filter(r => !activeBookedRoomIds.has(r.id));
+          const bookedRoomsOfType = roomsOfType.filter(r => activeBookedRoomIds.has(r.id));
           
           return {
             typeId: rt.id,
@@ -179,8 +204,8 @@ export default function CalendarPage() {
         // Handle rooms without a room type
         const roomsWithoutType = rooms.filter(r => !r.room_type_id);
         if (roomsWithoutType.length > 0) {
-          const availableWithoutType = roomsWithoutType.filter(r => !bookedRoomIds.has(r.id));
-          const bookedWithoutType = roomsWithoutType.filter(r => bookedRoomIds.has(r.id));
+          const availableWithoutType = roomsWithoutType.filter(r => !activeBookedRoomIds.has(r.id));
+          const bookedWithoutType = roomsWithoutType.filter(r => activeBookedRoomIds.has(r.id));
           roomTypeAvailability.push({
             typeId: 'no-type',
             typeName: 'Chưa phân loại',
@@ -193,7 +218,7 @@ export default function CalendarPage() {
 
         days.push({
           date: new Date(currentDay),
-          bookedRooms: bookedRoomIds.size,
+          bookedRooms: activeBookedRoomIds.size,
           totalRooms: roomCount,
           isCurrentMonth: currentDay.getMonth() === month,
           isToday: currentDay.getTime() === today.getTime(),
