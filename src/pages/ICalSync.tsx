@@ -49,6 +49,9 @@ export default function ICalSync() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [sources, setSources] = useState<IcalSource[]>([]);
   const [extBookings, setExtBookings] = useState<ExternalBooking[]>([]);
+  const [holidayLocks, setHolidayLocks] = useState<{ name: string; start: string; end: string }[]>([]);
+  const [holidayBuffer, setHolidayBuffer] = useState<number>(5);
+
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isWebhookSyncing, setIsWebhookSyncing] = useState(false);
