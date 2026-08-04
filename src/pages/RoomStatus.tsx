@@ -117,6 +117,40 @@ export default function RoomStatus() {
         </Button>
       </div>
 
+      <Card className="border-primary/30">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
+            Ngày mai cần dọn{upcomingDate ? ` (${formatDate(upcomingDate)})` : ''}
+            <Badge variant="secondary">{upcoming.length}</Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {upcoming.length === 0 && (
+            <p className="text-sm text-muted-foreground">Ngày mai chưa có phòng nào trả.</p>
+          )}
+          {upcoming.map((room) => (
+            <div
+              key={`${room.bookingId}-${room.roomId}`}
+              className="flex items-center gap-3 rounded-lg border border-border/50 p-3"
+            >
+              <BedDouble className="h-4 w-4 text-muted-foreground flex-shrink-0" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">Phòng {room.roomNumber}</div>
+                <p className="text-xs text-muted-foreground truncate">
+                  {room.guestName ? `Khách: ${room.guestName}` : 'Khách lẻ'} • Trả phòng{' '}
+                  {formatDate(room.checkOutDate)}
+                </p>
+              </div>
+              <Badge variant="outline" className="text-[10px]">
+                {room.bookingStatus === 'checked_in' ? 'Đang ở' : 'Đã xác nhận'}
+              </Badge>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+
       <Card className="border-destructive/40">
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
