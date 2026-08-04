@@ -564,4 +564,8 @@ module.exports = {
   releaseAssignment,
   markClean,
   markDirty,
+  getRates,
+  updateRate,
+  getRateReport,
+
 };
