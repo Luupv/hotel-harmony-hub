@@ -132,6 +132,8 @@ export default function BookingNew() {
 
     const checkInStr = formData.check_in_date;
     const checkOutStr = formData.check_out_date;
+    const requestedStart = `${checkInStr} ${(formData.check_in_time || DEFAULT_CHECK_IN_TIME).slice(0, 5)}`;
+    const requestedEnd = `${checkOutStr} ${(formData.check_out_time || DEFAULT_CHECK_OUT_TIME).slice(0, 5)}`;
 
     return allRooms.map(room => {
       // Check if room is already selected in this booking
@@ -146,10 +148,10 @@ export default function BookingNew() {
         if (!isThisRoom && !isAdditionalRoom) return false;
         if (booking.status === 'cancelled' || booking.status === 'checked_out') return false;
         
-        const bookingCheckInStr = booking.check_in_date;
-        const bookingCheckOutStr = booking.check_out_date;
+        const bookingCheckInStr = `${booking.check_in_date} ${(booking.check_in_time || DEFAULT_CHECK_IN_TIME).slice(0, 5)}`;
+        const bookingCheckOutStr = `${booking.check_out_date} ${(booking.check_out_time || DEFAULT_CHECK_OUT_TIME).slice(0, 5)}`;
         
-        return checkInStr < bookingCheckOutStr && checkOutStr > bookingCheckInStr;
+        return requestedStart < bookingCheckOutStr && requestedEnd > bookingCheckInStr;
       });
 
       return {
@@ -159,7 +161,7 @@ export default function BookingNew() {
         isSelectedInBooking,
       };
     });
-  }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, selectedRooms]);
+  }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, formData.check_in_time, formData.check_out_time, selectedRooms]);
 
   // Gợi ý phòng phù hợp / tổ hợp 2 phòng
   const roomSuggestions = useMemo(() => {
@@ -171,9 +173,14 @@ export default function BookingNew() {
       existingBookings as any,
       formData.check_in_date,
       formData.check_out_date,
-      { excludeRoomIds: selectedRooms.map(sr => sr.roomId), maxCombos: 5 }
+      {
+        excludeRoomIds: selectedRooms.map(sr => sr.roomId),
+        maxCombos: 5,
+        checkInTime: formData.check_in_time || DEFAULT_CHECK_IN_TIME,
+        checkOutTime: formData.check_out_time || DEFAULT_CHECK_OUT_TIME,
+      }
     );
-  }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, selectedRooms]);
+  }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, formData.check_in_time, formData.check_out_time, selectedRooms]);
 
   // Gợi ý theo giờ linh hoạt (khách trước trả sớm / khách sau nhận trễ)
   const flexibleSuggestions = useMemo(() => {
