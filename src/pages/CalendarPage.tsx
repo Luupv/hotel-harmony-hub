@@ -404,8 +404,12 @@ export default function CalendarPage() {
                 <X className="h-4 w-4 mr-1" />
                 Bỏ chọn
               </Button>
-              <Button size="sm" onClick={viewSelectedDays}>
+              <Button size="sm" variant="outline" onClick={viewSelectedDays}>
                 Xem trạng thái
+              </Button>
+              <Button size="sm" onClick={openBlockDialog}>
+                <Lock className="h-4 w-4 mr-1" />
+                Chặn phòng
               </Button>
             </>
           )}
