@@ -44,6 +44,7 @@ import { useCheckInOutReminder } from '@/hooks/useCheckInOutReminder';
 import { cn } from '@/lib/utils';
 import { OtaBadge } from '@/components/OtaBadge';
 import { computeRoomSuggestions, type SuggestBooking, type SuggestRoom } from '@/lib/roomSuggestions';
+import { bookingBlocksCalendarNight } from '@/lib/calendarAvailability';
 import { Sparkles } from 'lucide-react';
 
 
@@ -271,26 +272,21 @@ export default function Dashboard() {
       });
 
 
-      // For each room, check if it's booked on ANY of the selected dates
-      // A date is "occupied" if it falls within [check_in_date, check_out_date)
-      // This means check_in_date is the first night, check_out_date is when guest leaves
+      // Mỗi ngày được chọn đại diện cho một đêm tiêu chuẩn 14:00 → 11:00 hôm sau.
+      // Phải xét cả giờ để booking nhận sớm/trả muộn chặn đúng đêm liền kề.
       const availability: RoomAvailability[] = rooms.map((room: any) => {
         const roomEntries = roomBookingsMap.get(room.id) || [];
         
         // Find ALL active bookings (pending/checked_in) on any of the selected dates
         const activeBookings = roomEntries.filter(({ booking: b }) => {
           if (!['pending', 'checked_in'].includes(b.status)) return false;
-          const checkIn = normalizeDate(b.check_in_date);
-          const checkOut = normalizeDate(b.check_out_date);
-          return dateStrings.some(dateStr => dateStr >= checkIn && dateStr < checkOut);
+          return dateStrings.some(dateStr => bookingBlocksCalendarNight(b, dateStr));
         });
 
         // Find ALL past bookings (checked_out) on any of the selected dates for display
         const pastBookings = roomEntries.filter(({ booking: b }) => {
           if (b.status !== 'checked_out') return false;
-          const checkIn = normalizeDate(b.check_in_date);
-          const checkOut = normalizeDate(b.check_out_date);
-          return dateStrings.some(dateStr => dateStr >= checkIn && dateStr < checkOut);
+          return dateStrings.some(dateStr => bookingBlocksCalendarNight(b, dateStr));
         });
 
         // Combine all bookings for this room
@@ -342,6 +338,8 @@ export default function Dashboard() {
           room_id: b.room_id,
           check_in_date: normalizeDate(b.check_in_date),
           check_out_date: normalizeDate(b.check_out_date),
+          check_in_time: b.check_in_time,
+          check_out_time: b.check_out_time,
           status: b.status,
           additional_room_ids: additional,
         });
