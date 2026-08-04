@@ -39,6 +39,7 @@ interface UpcomingRoom {
 export default function RoomStatus() {
   const { role, user } = useAuth();
   const canUpdate = role === 'admin' || role === 'staff' || role === 'housekeeping';
+  const isAdmin = role === 'admin';
   const [rooms, setRooms] = useState<RoomStatusItem[]>([]);
   const [upcoming, setUpcoming] = useState<UpcomingRoom[]>([]);
   const [upcomingDate, setUpcomingDate] = useState<string>('');
@@ -259,6 +260,7 @@ export default function RoomStatus() {
         </CardContent>
       </Card>
 
+      {isAdmin && (
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
@@ -300,6 +302,7 @@ export default function RoomStatus() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }
