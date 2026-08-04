@@ -149,6 +149,8 @@ async function queueMutation<T>(
       guest_phone: parsedBody.guestPhone,
       check_in_date: parsedBody.checkInDate,
       check_out_date: parsedBody.checkOutDate,
+      check_in_time: parsedBody.checkInTime || '14:00:00',
+      check_out_time: parsedBody.checkOutTime || '11:00:00',
       room_price: parsedBody.roomPrice || 0,
       deposit: parsedBody.deposit || 0,
       total_amount: parsedBody.roomPrice || 0,

@@ -333,6 +333,10 @@ export default function BookingNew() {
           bookingsData.getAll({ status: 'pending' }),
           bookingsData.getAll({ status: 'checked_in' }),
         ]);
+
+        if (pendingRes.error || checkedInRes.error) {
+          throw pendingRes.error || checkedInRes.error || new Error('Không thể tải lịch phòng');
+        }
         
         const allBookings = [
           ...(((pendingRes.data as Booking[]) || [])),
@@ -357,6 +361,12 @@ export default function BookingNew() {
         setExistingBookings(bookingsWithRooms);
       } catch (error) {
         console.error('Error fetching bookings:', error);
+        setExistingBookings([]);
+        toast({
+          variant: 'destructive',
+          title: 'Không thể kiểm tra phòng trống',
+          description: 'Lịch booking chưa tải được nên hệ thống tạm khóa danh sách chọn phòng. Vui lòng thử lại.',
+        });
       } finally {
         setIsLoadingBookings(false);
       }
@@ -807,7 +817,7 @@ export default function BookingNew() {
                       </SelectTrigger>
                       <SelectContent>
                         {getRoomAvailability
-                          .filter(({ isAvailable }) => isAvailable)
+                          .filter(({ isAvailable }) => isAvailable && !isLoadingBookings)
                           .map(({ room }) => (
                             <SelectItem key={room.id} value={room.id}>
                               Phòng {room.room_number}

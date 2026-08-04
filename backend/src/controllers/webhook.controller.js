@@ -94,8 +94,9 @@ async function buildRows() {
     'Giá phòng', 'Cọc', 'Tổng tiền', 'Ghi chú', 'Loại', 'Mã booking',
   ];
   const main = await query(
-    `SELECT b.id, r.room_number, rt.name AS room_type, b.guest_name, b.guest_phone,
-            b.check_in_date, b.check_out_date, b.status, b.room_price, b.deposit,
+    `SELECT b.id, b.room_id, r.room_number, rt.name AS room_type, b.guest_name, b.guest_phone,
+             b.check_in_date, b.check_out_date, b.check_in_time, b.check_out_time,
+             b.status, b.room_price, b.deposit,
             b.total_amount, b.notes, 'main' AS booking_type
      FROM bookings b
      LEFT JOIN rooms r ON b.room_id = r.id
@@ -104,8 +105,9 @@ async function buildRows() {
      ORDER BY b.check_in_date ASC`
   );
   const additional = await query(
-    `SELECT b.id, r.room_number, rt.name AS room_type, b.guest_name, b.guest_phone,
-            b.check_in_date, b.check_out_date, b.status, b.room_price, b.deposit,
+    `SELECT b.id, br.room_id, r.room_number, rt.name AS room_type, b.guest_name, b.guest_phone,
+             b.check_in_date, b.check_out_date, b.check_in_time, b.check_out_time,
+             b.status, b.room_price, b.deposit,
             b.total_amount, b.notes, 'additional' AS booking_type
      FROM booking_rooms br
      INNER JOIN bookings b ON br.booking_id = b.id
@@ -350,12 +352,15 @@ async function buildOfflineSnapshot(rowsData, motorbikeData) {
 
   const bookingsCompact = [...rowsData.main, ...rowsData.additional].map(b => ({
     id: b.id,
+    room_id: b.room_id,
     room_number: b.room_number,
     room_type: b.room_type,
     guest_name: b.guest_name,
     guest_phone_last4: sanitizePhoneLast4(b.guest_phone),
     check_in_date: String(b.check_in_date).slice(0, 10),
     check_out_date: String(b.check_out_date).slice(0, 10),
+    check_in_time: b.check_in_time || '14:00:00',
+    check_out_time: b.check_out_time || '11:00:00',
     status: b.status,
     total_amount: b.total_amount,
     booking_type: b.booking_type,
