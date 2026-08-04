@@ -569,6 +569,21 @@ export const icalApi = {
 
 };
 
+// ============ Housekeeping API ============
+export const housekeepingApi = {
+  getAll: () => apiRequest<any[]>('/housekeeping'),
+  markClean: (roomId: string, note?: string) =>
+    apiRequest<{ message: string }>(`/housekeeping/rooms/${roomId}/clean`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+  markDirty: (roomId: string, note?: string) =>
+    apiRequest<{ message: string }>(`/housekeeping/rooms/${roomId}/dirty`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+};
+
 export const sheetWebhookApi = {
   getSettings: () => apiRequest<{ url: string; secret: string }>('/sheet-webhook/settings'),
   updateSettings: (data: { url: string; secret: string }) =>

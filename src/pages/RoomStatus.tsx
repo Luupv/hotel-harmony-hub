@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { BrushCleaning, RefreshCw, CheckCircle2, BedDouble } from 'lucide-react';
+import { Sparkles, RefreshCw, CheckCircle2, BedDouble } from 'lucide-react';
 import { formatDate } from '@/lib/constants';
 
 interface RoomStatusItem {
@@ -85,7 +85,7 @@ export default function RoomStatus() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold flex items-center gap-2">
-            <BrushCleaning className="h-5 w-5 text-primary" aria-hidden="true" />
+            <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
             Tình trạng phòng
           </h2>
           <p className="text-sm text-muted-foreground">
