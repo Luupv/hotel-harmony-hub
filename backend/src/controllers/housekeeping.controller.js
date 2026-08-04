@@ -40,6 +40,16 @@ async function ensureHousekeepingSchema() {
       INDEX idx_hk_assign_user (user_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
+    // Bảng giá dịch vụ dọn phòng theo loại phòng (đơn / đôi)
+    await query(`CREATE TABLE IF NOT EXISTS housekeeping_rates (
+      room_type_id CHAR(36) PRIMARY KEY,
+      kind ENUM('single','double') NOT NULL DEFAULT 'single',
+      price DECIMAL(12,2) NOT NULL DEFAULT 35000,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+
+
     // Đồng bộ collation với các bảng cũ (bookings/rooms dùng utf8mb4_unicode_ci).
     // Bảng tạo trước đây có thể là utf8mb4_general_ci → gây lỗi "Illegal mix of collations" khi JOIN.
     for (const t of ['housekeeping_tasks', 'housekeeping_assignments']) {
