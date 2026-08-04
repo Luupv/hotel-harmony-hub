@@ -98,6 +98,8 @@ export const bookings = {
       guestPhone: data.guest_phone,
       checkInDate: data.check_in_date,
       checkOutDate: data.check_out_date,
+      checkInTime: data.check_in_time,
+      checkOutTime: data.check_out_time,
       roomPrice: data.room_price,
       deposit: data.deposit,
       notes: data.notes,
