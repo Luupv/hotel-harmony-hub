@@ -205,11 +205,16 @@ const getRateReport = asyncHandler(async (req, res) => {
             COALESCE(hr.price, 35000) AS price,
             COUNT(*) AS count,
             SUM(COALESCE(hr.price, 35000)) AS total
-     ${base} AND DATE_FORMAT(t.cleaned_at, '%Y-%m') = ?
+     FROM housekeeping_tasks t
+     JOIN rooms r ON r.id = t.room_id COLLATE utf8mb4_unicode_ci
+     LEFT JOIN housekeeping_rates hr ON hr.room_type_id = r.room_type_id COLLATE utf8mb4_unicode_ci
      LEFT JOIN room_types rt ON rt.id = r.room_type_id COLLATE utf8mb4_unicode_ci
+     WHERE t.status = 'clean' AND t.cleaned_at IS NOT NULL
+       AND DATE_FORMAT(t.cleaned_at, '%Y-%m') = ?
      GROUP BY roomTypeName, kind, price`,
     [month]
   );
+
 
   const num = (rows) =>
     rows.map((r) => ({ ...r, count: Number(r.count), total: Number(r.total || 0) }));
