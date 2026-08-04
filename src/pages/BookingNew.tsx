@@ -676,15 +676,6 @@ export default function BookingNew() {
         ]);
         const failedRelatedItem = results.find((result) => result.error);
         if (failedRelatedItem?.error) throw failedRelatedItem.error;
-
-        const hasExtraErrors = results.some((r) => r.error);
-        if (hasExtraErrors) {
-          toast({
-            variant: 'destructive',
-            title: 'Lưu ý',
-            description: 'Booking đã tạo nhưng có lỗi khi thêm phụ thu/thuê xe.',
-          });
-        }
       }
 
       toast({

@@ -427,7 +427,7 @@ async function update(req, res) {
           const c = await checkRoomConflictInTx(conn, ar.room_id, newCheckIn, newCheckOut, id, newCheckInTime, newCheckOutTime);
           if (c.conflict) {
             await conn.rollback();
-          return res.status(409).json({
+            return res.status(409).json({
               error: `Phòng phụ ${ar.room_number || ''} bị trùng lịch với "${c.guestName}" trong khoảng mới`
             });
           }
