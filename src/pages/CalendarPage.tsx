@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
-import { dashboardApi, roomsApi, roomTypesApi } from '@/lib/db';
+import { dashboardApi, roomsApi, roomTypesApi, bookingsApi } from '@/lib/db';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from 'sonner';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from '@/components/ui/dialog';
-import { ChevronLeft, ChevronRight, BedDouble, CheckCircle2, XCircle, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, BedDouble, CheckCircle2, XCircle, X, Lock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatDate } from '@/lib/constants';
 import { formatLocalDateString } from '@/lib/pricing';
+
 
 interface RoomType {
   id: string;
@@ -63,6 +66,10 @@ export default function CalendarPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedDates, setSelectedDates] = useState<Date[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [allRooms, setAllRooms] = useState<Room[]>([]);
+  const [isBlockOpen, setIsBlockOpen] = useState(false);
+  const [blockRoomIds, setBlockRoomIds] = useState<string[]>([]);
+  const [isBlocking, setIsBlocking] = useState(false);
 
   const vietnameseMonths = [
     'Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6',
@@ -117,6 +124,7 @@ export default function CalendarPage() {
 
       const roomCount = rooms.length;
       setTotalRooms(roomCount);
+      setAllRooms(rooms);
 
       // Build calendar days
       const days: DayData[] = [];
@@ -277,6 +285,78 @@ export default function CalendarPage() {
     }).filter(rt => rt.total > 0);
   };
 
+  // Phòng còn trống trong TẤT CẢ ngày đã chọn (dùng để chặn)
+  const getBlockableRooms = (): Room[] => {
+    const available = new Set(
+      getAggregatedAvailability().flatMap(rt => rt.availableRooms)
+    );
+    return allRooms.filter(r => available.has(r.room_number));
+  };
+
+  const getBlockRange = () => {
+    const sorted = [...selectedDates].sort((a, b) => a.getTime() - b.getTime());
+    const start = sorted[0];
+    const end = new Date(sorted[sorted.length - 1]);
+    end.setDate(end.getDate() + 1);
+    return { checkInDate: formatLocalDateString(start), checkOutDate: formatLocalDateString(end) };
+  };
+
+  const openBlockDialog = () => {
+    if (selectedDates.length === 0) return;
+    setBlockRoomIds([]);
+    setIsBlockOpen(true);
+  };
+
+  const toggleBlockRoom = (roomId: string) => {
+    setBlockRoomIds(prev =>
+      prev.includes(roomId) ? prev.filter(id => id !== roomId) : [...prev, roomId]
+    );
+  };
+
+  const handleBlockRooms = async () => {
+    if (blockRoomIds.length === 0) {
+      toast.error('Vui lòng chọn ít nhất 1 phòng để chặn');
+      return;
+    }
+    const { checkInDate, checkOutDate } = getBlockRange();
+    setIsBlocking(true);
+    let ok = 0;
+    const errors: string[] = [];
+    for (const roomId of blockRoomIds) {
+      const room = allRooms.find(r => r.id === roomId);
+      try {
+        const res = await bookingsApi.create({
+          roomId,
+          guestName: '🔒 Block (Thủ công)',
+          guestPhone: '',
+          checkInDate,
+          checkOutDate,
+          roomPrice: 0,
+          deposit: 0,
+          notes: 'Chặn phòng từ lịch tổng quan',
+          roomLocked: true,
+        });
+        if ((res as any)?.error) {
+          errors.push(`P.${room?.room_number}: ${(res as any).error}`);
+        } else {
+          ok += 1;
+        }
+      } catch (e: any) {
+        errors.push(`P.${room?.room_number}: ${e?.message || 'Lỗi không xác định'}`);
+      }
+    }
+    setIsBlocking(false);
+    if (ok > 0) {
+      toast.success(`Đã chặn ${ok} phòng từ ${formatDate(new Date(checkInDate))} đến ${formatDate(new Date(checkOutDate))}`);
+      setIsBlockOpen(false);
+      setSelectedDates([]);
+      fetchCalendarData();
+    }
+    if (errors.length > 0) {
+      toast.error(errors.join(' | '));
+    }
+  };
+
   const getStatusColor = (bookedRooms: number, totalRooms: number) => {
     if (totalRooms === 0) return 'bg-muted';
     const ratio = bookedRooms / totalRooms;
@@ -324,8 +404,12 @@ export default function CalendarPage() {
                 <X className="h-4 w-4 mr-1" />
                 Bỏ chọn
               </Button>
-              <Button size="sm" onClick={viewSelectedDays}>
+              <Button size="sm" variant="outline" onClick={viewSelectedDays}>
                 Xem trạng thái
+              </Button>
+              <Button size="sm" onClick={openBlockDialog}>
+                <Lock className="h-4 w-4 mr-1" />
+                Chặn phòng
               </Button>
             </>
           )}
@@ -564,6 +648,57 @@ export default function CalendarPage() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Block rooms dialog */}
+      <Dialog open={isBlockOpen} onOpenChange={setIsBlockOpen}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Lock className="h-4 w-4" />
+              Chặn phòng theo ngày đã chọn
+            </DialogTitle>
+          </DialogHeader>
+
+          {selectedDates.length > 0 && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Chặn từ {formatDate(new Date(getBlockRange().checkInDate))} đến{' '}
+                {formatDate(new Date(getBlockRange().checkOutDate))} (trả phòng). Phòng bị chặn sẽ tự
+                khoá trên các OTA qua iCal.
+              </p>
+
+              {getBlockableRooms().length === 0 ? (
+                <div className="text-sm text-muted-foreground">
+                  Không có phòng nào trống trong tất cả các ngày đã chọn.
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {getBlockableRooms().map((room) => (
+                    <Button
+                      key={room.id}
+                      type="button"
+                      size="sm"
+                      variant={blockRoomIds.includes(room.id) ? 'default' : 'outline'}
+                      onClick={() => toggleBlockRoom(room.id)}
+                    >
+                      P.{room.room_number}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsBlockOpen(false)} disabled={isBlocking}>
+              Huỷ
+            </Button>
+            <Button onClick={handleBlockRooms} disabled={isBlocking || blockRoomIds.length === 0}>
+              {isBlocking ? 'Đang chặn...' : `Chặn ${blockRoomIds.length} phòng`}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
