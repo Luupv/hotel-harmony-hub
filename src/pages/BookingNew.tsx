@@ -219,9 +219,13 @@ export default function BookingNew() {
     [flexibleSuggestions]
   );
   const strictSingles = useMemo(
-    () => roomSuggestions.singles.filter((r) => !flexRoomIds.has(r.id)),
-    [roomSuggestions.singles, flexRoomIds]
+    () =>
+      roomSuggestions.singles.filter(
+        (r) => !flexRoomIds.has(r.id) && (!serverAvailableIds || serverAvailableIds.has(r.id))
+      ),
+    [roomSuggestions.singles, flexRoomIds, serverAvailableIds]
   );
+
 
 
 
