@@ -26,7 +26,7 @@ async function ensureHousekeepingSchema() {
       INDEX idx_hk_room (room_id),
       INDEX idx_hk_status (status),
       INDEX idx_hk_booking (booking_id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
     await query(`CREATE TABLE IF NOT EXISTS housekeeping_assignments (
       id CHAR(36) PRIMARY KEY,
@@ -38,7 +38,27 @@ async function ensureHousekeepingSchema() {
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uniq_hk_assign (work_date, room_id),
       INDEX idx_hk_assign_user (user_id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+    // Đồng bộ collation với các bảng cũ (bookings/rooms dùng utf8mb4_unicode_ci).
+    // Bảng tạo trước đây có thể là utf8mb4_general_ci → gây lỗi "Illegal mix of collations" khi JOIN.
+    for (const t of ['housekeeping_tasks', 'housekeeping_assignments']) {
+      try {
+        const rows = await query(
+          `SELECT TABLE_COLLATION AS c FROM information_schema.TABLES
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+          [t]
+        );
+        const col = rows[0]?.c || '';
+        if (col && col !== 'utf8mb4_unicode_ci') {
+          await query(`ALTER TABLE ${t} CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+          console.log(`✅ Đã chuyển collation bảng ${t} sang utf8mb4_unicode_ci`);
+        }
+      } catch (err) {
+        console.warn(`⚠️  Không thể đồng bộ collation bảng ${t}:`, err.message);
+      }
+    }
+
 
     // Mở rộng enum role nếu cần (bỏ qua nếu cột là VARCHAR)
     try {
@@ -164,7 +184,7 @@ const getRoomStatus = asyncHandler(async (req, res) => {
               t.cleaned_at, t.cleaned_by_name, t.note, t.booking_id,
               b.guest_name, b.check_out_date
        FROM housekeeping_tasks t
-       LEFT JOIN bookings b ON b.id = t.booking_id
+       LEFT JOIN bookings b ON b.id = t.booking_id COLLATE utf8mb4_unicode_ci
        WHERE t.id = (
          SELECT h.id FROM housekeeping_tasks h
          WHERE h.room_id = t.room_id
