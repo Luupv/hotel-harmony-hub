@@ -344,15 +344,26 @@ async function update(req, res) {
     const bodyMap = {
       room_id: 'roomId', guest_name: 'guestName', guest_phone: 'guestPhone',
       check_in_date: 'checkInDate', check_out_date: 'checkOutDate',
+      check_in_time: 'checkInTime', check_out_time: 'checkOutTime',
       room_price: 'roomPrice', deposit: 'deposit', status: 'status', notes: 'notes',
       room_locked: 'roomLocked'
     };
+    const TIME_RE_U = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+    const normTime = (t) => (t && TIME_RE_U.test(t)) ? (t.length === 5 ? `${t}:00` : t) : null;
     const newVals = {};
     for (const [col, bodyField] of Object.entries(bodyMap)) {
       if (req.body[bodyField] !== undefined) {
-        newVals[col] = col === 'room_locked' ? (req.body[bodyField] ? 1 : 0) : req.body[bodyField];
+        if (col === 'room_locked') {
+          newVals[col] = req.body[bodyField] ? 1 : 0;
+        } else if (col === 'check_in_time' || col === 'check_out_time') {
+          const t = normTime(req.body[bodyField]);
+          if (t) newVals[col] = t;
+        } else {
+          newVals[col] = req.body[bodyField];
+        }
       }
     }
+
 
     // Chặn đổi phòng nếu booking đã khóa (room_locked=1) và người dùng không tự bỏ khóa
     const roomChangeAttempt = newVals.room_id !== undefined && newVals.room_id !== cur.room_id;

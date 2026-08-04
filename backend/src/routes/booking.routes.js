@@ -52,6 +52,9 @@ router.put('/:id', requireWriteAccess, [
   body('guestPhone').optional().trim().notEmpty().withMessage('Số điện thoại không được để trống'),
   body('checkInDate').optional().isDate().withMessage('Ngày check-in không hợp lệ'),
   body('checkOutDate').optional().isDate().withMessage('Ngày check-out không hợp lệ'),
+  body('checkInTime').optional({ nullable: true }).matches(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/).withMessage('Giờ nhận phòng không hợp lệ'),
+  body('checkOutTime').optional({ nullable: true }).matches(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/).withMessage('Giờ trả phòng không hợp lệ'),
+
   body('roomPrice').optional().isFloat({ min: 0 }).withMessage('Giá phòng phải là số dương'),
   body('deposit').optional().isFloat({ min: 0 }).withMessage('Tiền cọc phải là số dương'),
   body('status').optional().isIn(['pending', 'checked_in', 'checked_out', 'cancelled']).withMessage('Trạng thái không hợp lệ'),

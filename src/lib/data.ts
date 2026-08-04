@@ -147,6 +147,11 @@ export const bookings = {
     if (data.guest_phone !== undefined) mapped.guestPhone = data.guest_phone;
     if (data.check_in_date !== undefined) mapped.checkInDate = data.check_in_date;
     if (data.check_out_date !== undefined) mapped.checkOutDate = data.check_out_date;
+    if (data.check_in_time !== undefined) mapped.checkInTime = data.check_in_time;
+    if (data.check_out_time !== undefined) mapped.checkOutTime = data.check_out_time;
+    if (data.checkInTime !== undefined) mapped.checkInTime = data.checkInTime;
+    if (data.checkOutTime !== undefined) mapped.checkOutTime = data.checkOutTime;
+
     if (data.room_price !== undefined) mapped.roomPrice = data.room_price;
     if (data.deposit !== undefined) mapped.deposit = data.deposit;
     if (data.status !== undefined) mapped.status = data.status;
