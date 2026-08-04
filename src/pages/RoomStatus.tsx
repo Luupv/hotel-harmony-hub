@@ -22,7 +22,10 @@ interface RoomStatusItem {
   note: string | null;
   bookingId: string | null;
   guestName: string | null;
+  checkInDate: string | null;
+  checkInTime: string | null;
   checkOutDate: string | null;
+  checkOutTime: string | null;
 }
 
 interface UpcomingRoom {
@@ -30,10 +33,18 @@ interface UpcomingRoom {
   roomNumber: string;
   bookingId: string;
   guestName: string | null;
+  checkInDate: string;
+  checkInTime: string | null;
   checkOutDate: string;
+  checkOutTime: string | null;
   bookingStatus: string;
   assignedTo: string | null;
   assignedToName: string | null;
+}
+
+function formatTime(t: string | null | undefined): string {
+  if (!t) return '';
+  return String(t).slice(0, 5);
 }
 
 export default function RoomStatus() {
