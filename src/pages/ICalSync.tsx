@@ -72,20 +72,25 @@ export default function ICalSync() {
 
   const fetchData = async () => {
     try {
-      const [roomsRes, sourcesRes, extRes] = await Promise.all([
+      const [roomsRes, sourcesRes, extRes, holidayRes] = await Promise.all([
         roomsApi.getAll(),
         icalApi.getSources(),
         icalApi.getExternalBookings(),
+        icalApi.getHolidayLocks().catch(() => ({ data: null })),
       ]);
       setRooms(roomsRes.data || []);
       setSources(sourcesRes.data || []);
       setExtBookings(extRes.data || []);
+      const hd: any = (holidayRes as any)?.data;
+      setHolidayLocks(hd?.locks || []);
+      if (hd?.bufferDays != null) setHolidayBuffer(hd.bufferDays);
     } catch (error) {
       console.error('Error fetching iCal data:', error);
     } finally {
       setIsLoading(false);
     }
   };
+
 
   useEffect(() => { fetchData(); }, []);
 
