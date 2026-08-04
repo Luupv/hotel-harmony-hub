@@ -351,10 +351,14 @@ export const authApi = {
 export const roomsApi = {
   getAll: () => apiRequest<any[]>('/rooms'),
   getById: (id: string) => apiRequest<any>(`/rooms/${id}`),
-  getAvailable: (checkIn: string, checkOut: string) =>
-    apiRequest<any[]>(`/rooms/available?checkIn=${checkIn}&checkOut=${checkOut}`),
-  checkConflicts: (roomId: string, checkIn: string, checkOut: string, excludeBookingId?: string) => {
+  getAvailable: (checkIn: string, checkOut: string, checkInTime = '14:00', checkOutTime = '11:00') => {
+    const params = new URLSearchParams({ checkIn, checkOut, checkInTime, checkOutTime });
+    return apiRequest<any[]>(`/rooms/available?${params}`);
+  },
+  checkConflicts: (roomId: string, checkIn: string, checkOut: string, excludeBookingId?: string, checkInTime = '14:00', checkOutTime = '11:00') => {
     const params = new URLSearchParams({ roomId, checkIn, checkOut });
+    params.append('checkInTime', checkInTime);
+    params.append('checkOutTime', checkOutTime);
     if (excludeBookingId) params.append('excludeBookingId', excludeBookingId);
     return apiRequest<{ hasConflict: boolean; conflicts: Array<{ bookingId: string; guestName: string; checkInDate: string; checkOutDate: string; roomNumber: string }> }>(`/rooms/check-conflicts?${params}`);
   },

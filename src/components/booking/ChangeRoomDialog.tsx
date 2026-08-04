@@ -38,7 +38,9 @@ interface ChangeRoomDialogProps {
     room_type_name?: string;
   };
   checkInDate: string;
+  checkInTime: string;
   checkOutDate: string;
+  checkOutTime: string;
   currentRoomPrice: number;
   isLocked?: boolean;
   onSuccess: () => void;
@@ -50,7 +52,9 @@ export function ChangeRoomDialog({
   bookingId,
   currentRoom,
   checkInDate,
+  checkInTime,
   checkOutDate,
+  checkOutTime,
   currentRoomPrice,
   isLocked = false,
   onSuccess,
@@ -90,13 +94,21 @@ export function ChangeRoomDialog({
     setCustomPrice('');
     setCalculatedPrice(currentRoomPrice);
 
-    roomsApi.getAll().then(({ data }) => {
-      const allRooms = ((data as Room[]) || []).filter(
-        (r: any) => r.status === 'available' || r.id === currentRoom.id
-      );
-      // Exclude current room
-      const otherRooms = allRooms.filter((r) => r.id !== currentRoom.id);
-      setRooms(otherRooms);
+    roomsApi.getAvailable(checkInDate, checkOutDate, checkInTime, checkOutTime).then(({ data, error }) => {
+      if (error) {
+        setRooms([]);
+        toast({ variant: 'destructive', title: 'Không thể tải phòng trống', description: error.message });
+        return;
+      }
+      const availableRooms = ((data as any[]) || []).map((r) => ({
+        id: r.id,
+        room_number: r.room_number,
+        room_type: r.room_type || r.room_types || (r.room_type_name ? {
+          name: r.room_type_name,
+          base_price: r.base_price || 0,
+        } : null),
+      }));
+      setRooms(availableRooms.filter((r) => r.id !== currentRoom.id));
     });
 
     pricePresetsApi.getAll().then(({ data }) => {
@@ -105,7 +117,7 @@ export function ChangeRoomDialog({
         .sort((a, b) => a.price - b.price);
       setPricePresets(roomPresets);
     });
-  }, [open]);
+  }, [open, checkInDate, checkInTime, checkOutDate, checkOutTime, currentRoom.id, currentRoomPrice, toast]);
 
   // When a room is selected, check conflicts and calculate price
   useEffect(() => {
@@ -136,7 +148,10 @@ export function ChangeRoomDialog({
     if (!roomId) return;
     setIsCheckingConflict(true);
     try {
-      const { data } = await roomsApi.checkConflicts(roomId, checkInDate, checkOutDate, bookingId);
+      const { data, error } = await roomsApi.checkConflicts(
+        roomId, checkInDate, checkOutDate, bookingId, checkInTime, checkOutTime
+      );
+      if (error) throw error;
       if (data && data.hasConflict && data.conflicts.length > 0) {
         const c = data.conflicts[0];
         setConflictWarning(
@@ -146,7 +161,7 @@ export function ChangeRoomDialog({
         setConflictWarning(null);
       }
     } catch {
-      setConflictWarning(null);
+      setConflictWarning('Không thể kiểm tra xung đột lịch. Vui lòng thử lại.');
     } finally {
       setIsCheckingConflict(false);
     }

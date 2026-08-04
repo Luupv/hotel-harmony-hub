@@ -35,7 +35,7 @@ async function getAll(req, res) {
 
 async function getAvailable(req, res) {
   try {
-    const { checkIn, checkOut } = req.query;
+    const { checkIn, checkOut, checkInTime = '14:00', checkOutTime = '11:00' } = req.query;
 
     if (!checkIn || !checkOut) {
       return res.status(400).json({ error: 'Vui lòng cung cấp ngày nhận và trả phòng' });
@@ -55,8 +55,8 @@ async function getAvailable(req, res) {
          FROM bookings 
          WHERE room_id IS NOT NULL
          AND status NOT IN ('cancelled', 'checked_out')
-          AND CONCAT(DATE(check_in_date), ' ', COALESCE(check_in_time, '14:00:00')) < CONCAT(DATE(?), ' 11:00:00')
-          AND CONCAT(DATE(check_out_date), ' ', COALESCE(check_out_time, '11:00:00')) > CONCAT(DATE(?), ' 14:00:00')
+           AND CONCAT(DATE(check_in_date), ' ', COALESCE(check_in_time, '14:00:00')) < CONCAT(DATE(?), ' ', ?)
+           AND CONCAT(DATE(check_out_date), ' ', COALESCE(check_out_time, '11:00:00')) > CONCAT(DATE(?), ' ', ?)
        )
        AND r.id NOT IN (
          -- Additional rooms in booking_rooms
@@ -64,8 +64,8 @@ async function getAvailable(req, res) {
          FROM booking_rooms br
          INNER JOIN bookings b ON br.booking_id = b.id
          WHERE b.status NOT IN ('cancelled', 'checked_out')
-          AND CONCAT(DATE(b.check_in_date), ' ', COALESCE(b.check_in_time, '14:00:00')) < CONCAT(DATE(?), ' 11:00:00')
-          AND CONCAT(DATE(b.check_out_date), ' ', COALESCE(b.check_out_time, '11:00:00')) > CONCAT(DATE(?), ' 14:00:00')
+           AND CONCAT(DATE(b.check_in_date), ' ', COALESCE(b.check_in_time, '14:00:00')) < CONCAT(DATE(?), ' ', ?)
+           AND CONCAT(DATE(b.check_out_date), ' ', COALESCE(b.check_out_time, '11:00:00')) > CONCAT(DATE(?), ' ', ?)
        )
        AND r.id NOT IN (
          -- External bookings from OTA iCal
@@ -75,7 +75,7 @@ async function getAvailable(req, res) {
          AND DATE(check_out_date) > DATE(?)
        )
        ORDER BY r.room_number ASC`,
-      [checkOut, checkIn, checkOut, checkIn, checkOut, checkIn]
+       [checkOut, checkOutTime, checkIn, checkInTime, checkOut, checkOutTime, checkIn, checkInTime, checkOut, checkIn]
     );
 
     res.json(rooms);
@@ -217,7 +217,7 @@ async function deleteRoom(req, res) {
 // Returns conflicting bookings with guest name and dates
 async function checkConflicts(req, res) {
   try {
-    const { roomId, checkIn, checkOut, excludeBookingId } = req.query;
+    const { roomId, checkIn, checkOut, excludeBookingId, checkInTime = '14:00', checkOutTime = '11:00' } = req.query;
 
     if (!roomId || !checkIn || !checkOut) {
       return res.status(400).json({ error: 'Thiếu tham số: roomId, checkIn, checkOut' });
@@ -230,10 +230,10 @@ async function checkConflicts(req, res) {
       LEFT JOIN rooms r ON b.room_id = r.id
       WHERE b.room_id = ?
       AND b.status NOT IN ('cancelled', 'checked_out')
-      AND DATE(b.check_in_date) < DATE(?)
-      AND DATE(b.check_out_date) > DATE(?)
+       AND CONCAT(DATE(b.check_in_date), ' ', COALESCE(b.check_in_time, '14:00:00')) < CONCAT(DATE(?), ' ', ?)
+       AND CONCAT(DATE(b.check_out_date), ' ', COALESCE(b.check_out_time, '11:00:00')) > CONCAT(DATE(?), ' ', ?)
     `;
-    const params = [roomId, checkOut, checkIn];
+    const params = [roomId, checkOut, checkOutTime, checkIn, checkInTime];
 
     if (excludeBookingId) {
       sql += ' AND b.id != ?';
@@ -249,10 +249,10 @@ async function checkConflicts(req, res) {
       LEFT JOIN rooms r ON br.room_id = r.id
       WHERE br.room_id = ?
       AND b.status NOT IN ('cancelled', 'checked_out')
-      AND DATE(b.check_in_date) < DATE(?)
-      AND DATE(b.check_out_date) > DATE(?)
+       AND CONCAT(DATE(b.check_in_date), ' ', COALESCE(b.check_in_time, '14:00:00')) < CONCAT(DATE(?), ' ', ?)
+       AND CONCAT(DATE(b.check_out_date), ' ', COALESCE(b.check_out_time, '11:00:00')) > CONCAT(DATE(?), ' ', ?)
     `;
-    params.push(roomId, checkOut, checkIn);
+    params.push(roomId, checkOut, checkOutTime, checkIn, checkInTime);
 
     if (excludeBookingId) {
       sql += ' AND b.id != ?';

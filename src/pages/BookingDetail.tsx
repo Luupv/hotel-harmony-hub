@@ -929,7 +929,9 @@ export default function BookingDetail() {
         <AdditionalRoomsCard
           bookingId={booking.id}
           checkInDate={booking.check_in_date}
+           checkInTime={booking.check_in_time || '14:00'}
           checkOutDate={booking.check_out_date}
+           checkOutTime={booking.check_out_time || '11:00'}
           status={booking.status}
           additionalRooms={additionalRooms}
           mainRoomId={booking.room_id}

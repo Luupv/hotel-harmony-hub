@@ -120,7 +120,7 @@ export function EditRoomDialog({
   }, [open, initialData]);
 
   // Check for booking conflicts when dates change
-  const checkConflicts = async (checkInDate: string, checkOutDate: string) => {
+  const checkConflicts = async (checkInDate: string, checkOutDate: string, checkInTime = form.check_in_time, checkOutTime = form.check_out_time) => {
     if (!checkInDate || !checkOutDate || !initialData.room_id) {
       setConflictWarning(null);
       return;
@@ -142,7 +142,9 @@ export function EditRoomDialog({
         initialData.room_id,
         checkInDate,
         checkOutDate,
-        bookingId
+        bookingId,
+        checkInTime,
+        checkOutTime
       );
 
       if (data && data.hasConflict && data.conflicts.length > 0) {
