@@ -124,6 +124,7 @@ export default function CalendarPage() {
 
       const roomCount = rooms.length;
       setTotalRooms(roomCount);
+      setAllRooms(rooms);
 
       // Build calendar days
       const days: DayData[] = [];
