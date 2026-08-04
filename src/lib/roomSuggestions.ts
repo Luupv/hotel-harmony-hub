@@ -187,3 +187,82 @@ export function computeRoomSuggestions(
   scored.sort((a, b) => a.score - b.score);
   return { singles: [], rankedSingles: [], combos: scored.slice(0, maxCombos).map((s) => s.combo) };
 }
+
+/* ==========================================================================
+ * Gợi ý theo GIỜ LINH HOẠT
+ * Khi không còn phòng trống theo giờ mặc định, tìm phòng chỉ vướng ở
+ * "ranh giới ngày": khách trước trả muộn hơn giờ nhận mong muốn, hoặc
+ * khách sau nhận sớm hơn giờ trả mong muốn. Những phòng này vẫn dùng được
+ * nếu khách trước trả sớm / khách sau nhận trễ.
+ * ========================================================================== */
+
+export interface FlexBooking extends SuggestBooking {
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  guest_name?: string | null;
+}
+
+export interface FlexSuggestion {
+  room: SuggestRoom;
+  reasons: string[];
+}
+
+function hhmm(t?: string | null, fallback = '00:00'): string {
+  if (!t) return fallback;
+  return String(t).slice(0, 5);
+}
+
+/**
+ * @param checkInTime giờ nhận mong muốn (HH:mm)
+ * @param checkOutTime giờ trả mong muốn (HH:mm)
+ */
+export function computeFlexibleSuggestions(
+  rooms: SuggestRoom[],
+  bookings: FlexBooking[],
+  checkIn: string,
+  checkOut: string,
+  checkInTime: string,
+  checkOutTime: string,
+  opts: { excludeRoomIds?: string[]; max?: number } = {}
+): FlexSuggestion[] {
+  if (!checkIn || !checkOut || checkIn >= checkOut) return [];
+  const exclude = new Set(opts.excludeRoomIds || []);
+  const wantIn = hhmm(checkInTime, '14:00');
+  const wantOut = hhmm(checkOutTime, '11:00');
+  const out: FlexSuggestion[] = [];
+
+  for (const room of rooms) {
+    if (exclude.has(room.id)) continue;
+    const rb = roomBookings(room.id, bookings) as FlexBooking[];
+
+    // Vướng thật sự (chồng ngày) → bỏ qua
+    const hardConflict = rb.some((b) => checkIn < b.check_out_date && checkOut > b.check_in_date);
+    if (hardConflict) continue;
+
+    const reasons: string[] = [];
+    for (const b of rb) {
+      // Khách trước trả đúng ngày mình nhận
+      if (b.check_out_date === checkIn) {
+        const bOut = hhmm(b.check_out_time, '11:00');
+        if (bOut > wantIn) {
+          reasons.push(
+            `Khách trước (${b.guest_name || 'đang ở'}) trả lúc ${bOut} — cần trả sớm trước ${wantIn} để nhận phòng sớm`
+          );
+        }
+      }
+      // Khách sau nhận đúng ngày mình trả
+      if (b.check_in_date === checkOut) {
+        const bIn = hhmm(b.check_in_time, '14:00');
+        if (bIn < wantOut) {
+          reasons.push(
+            `Khách sau nhận lúc ${bIn} — cần nhận trễ sau ${wantOut} nếu muốn trả phòng muộn`
+          );
+        }
+      }
+    }
+
+    if (reasons.length > 0) out.push({ room, reasons });
+  }
+
+  return out.slice(0, opts.max ?? 8);
+}
