@@ -56,6 +56,72 @@ function formatDateString(date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * Gom toàn bộ khoảng khóa ngày lễ dùng cho iCal:
+ * - Lễ Việt Nam tính tự động (utils/vietnamHolidays) + buffer ±N ngày
+ * - Lễ do admin tự thêm trong bảng `holidays` + buffer ±N ngày
+ * Đã lọc bỏ lễ đã qua và cắt ngày bắt đầu về hôm nay để không xuất block quá khứ.
+ */
+async function buildHolidayLocks(bufferDays = HOLIDAY_LOCK_BUFFER_DAYS) {
+  const today = getVietnamToday();
+  let ranges = [];
+
+  try {
+    ranges = await getHolidayLockRanges(bufferDays);
+  } catch (e) {
+    console.error('[ical] Không lấy được danh sách lễ tự động:', e.message);
+    ranges = [];
+  }
+
+  try {
+    const customHolidays = await query(
+      'SELECT name, start_date, end_date FROM holidays WHERE end_date >= CURDATE()'
+    );
+    for (const h of customHolidays) {
+      const start = formatDateString(h.start_date);
+      const end = formatDateString(h.end_date);
+      if (!start || !end) continue;
+      ranges.push({
+        name: h.name || 'Ngày lễ',
+        start: addDays(start, -bufferDays),
+        end: addDays(end, bufferDays),
+      });
+    }
+  } catch (e) {
+    // Bảng holidays có thể chưa tồn tại — bỏ qua
+  }
+
+  // Lọc lễ đã qua, cắt start về hôm nay, gộp các khoảng chồng nhau
+  const upcoming = ranges
+    .filter((r) => r && r.start && r.end && r.end >= today)
+    .map((r) => ({ ...r, start: r.start < today ? today : r.start }))
+    .sort((a, b) => a.start.localeCompare(b.start));
+
+  const merged = [];
+  for (const r of upcoming) {
+    const last = merged[merged.length - 1];
+    if (last && r.start <= addDays(last.end, 1)) {
+      if (r.end > last.end) last.end = r.end;
+      if (!last.name.includes(r.name)) last.name += ' + ' + r.name;
+    } else {
+      merged.push({ ...r });
+    }
+  }
+  return merged;
+}
+
+// GET /api/ical/holiday-locks — xem trước các mốc lễ đang được khóa trên OTA
+async function getHolidayLocks(req, res) {
+  try {
+    const locks = await buildHolidayLocks();
+    res.json({ bufferDays: HOLIDAY_LOCK_BUFFER_DAYS, locks });
+  } catch (error) {
+    console.error('Get holiday locks error:', error);
+    res.status(500).json({ error: 'Không tải được danh sách khóa lễ' });
+  }
+}
+
+
 function generateIcalFeed(roomNumber, bookings, roomId) {
   const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   let ical = [
