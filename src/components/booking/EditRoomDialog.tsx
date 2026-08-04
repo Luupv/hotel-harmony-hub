@@ -129,7 +129,9 @@ export function EditRoomDialog({
     // If dates haven't changed, no need to check
     if (
       checkInDate === parseToDateInputValue(initialData.check_in_date) &&
-      checkOutDate === parseToDateInputValue(initialData.check_out_date)
+      checkOutDate === parseToDateInputValue(initialData.check_out_date) &&
+      checkInTime === parseToTimeInputValue(initialData.check_in_time) &&
+      checkOutTime === parseToTimeInputValue(initialData.check_out_time)
     ) {
       setConflictWarning(null);
       return;
@@ -138,7 +140,7 @@ export function EditRoomDialog({
     setIsCheckingConflict(true);
     try {
       // Use the new check-conflicts API
-      const { data } = await roomsApi.checkConflicts(
+      const { data, error } = await roomsApi.checkConflicts(
         initialData.room_id,
         checkInDate,
         checkOutDate,
@@ -146,6 +148,7 @@ export function EditRoomDialog({
         checkInTime,
         checkOutTime
       );
+      if (error) throw error;
 
       if (data && data.hasConflict && data.conflicts.length > 0) {
         const c = data.conflicts[0];
@@ -157,7 +160,7 @@ export function EditRoomDialog({
       }
     } catch (error) {
       console.error('Error checking conflicts:', error);
-      setConflictWarning(null);
+      setConflictWarning('Không thể kiểm tra xung đột lịch. Vui lòng thử lại.');
     } finally {
       setIsCheckingConflict(false);
     }
@@ -320,7 +323,11 @@ export function EditRoomDialog({
                 id="check_in_time"
                 type="time"
                 value={form.check_in_time}
-                onChange={(e) => setForm({ ...form, check_in_time: e.target.value })}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setForm({ ...form, check_in_time: value });
+                  checkConflicts(form.check_in_date, form.check_out_date, value, form.check_out_time);
+                }}
               />
             </div>
           </div>
@@ -341,7 +348,11 @@ export function EditRoomDialog({
                 id="check_out_time"
                 type="time"
                 value={form.check_out_time}
-                onChange={(e) => setForm({ ...form, check_out_time: e.target.value })}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setForm({ ...form, check_out_time: value });
+                  checkConflicts(form.check_in_date, form.check_out_date, form.check_in_time, value);
+                }}
               />
             </div>
           </div>

@@ -929,9 +929,7 @@ export default function BookingDetail() {
         <AdditionalRoomsCard
           bookingId={booking.id}
           checkInDate={booking.check_in_date}
-           checkInTime={booking.check_in_time || '14:00'}
           checkOutDate={booking.check_out_date}
-           checkOutTime={booking.check_out_time || '11:00'}
           status={booking.status}
           additionalRooms={additionalRooms}
           mainRoomId={booking.room_id}
@@ -1635,7 +1633,9 @@ export default function BookingDetail() {
             room_type_name: booking.room?.room_type?.name,
           }}
           checkInDate={booking.check_in_date}
+          checkInTime={booking.check_in_time || '14:00'}
           checkOutDate={booking.check_out_date}
+          checkOutTime={booking.check_out_time || '11:00'}
           currentRoomPrice={booking.room_price}
           isLocked={Number((booking as any).room_locked) === 1}
           onSuccess={fetchData}
