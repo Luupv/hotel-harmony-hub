@@ -904,9 +904,12 @@ export default function BookingNew() {
                         Giờ linh hoạt (nhận sớm / trả trễ)
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        Với giờ mong muốn {formData.check_in_time || DEFAULT_CHECK_IN_TIME} → {formData.check_out_time || DEFAULT_CHECK_OUT_TIME},
-                        các phòng sau vẫn dùng được nếu điều chỉnh giờ với khách liền kề:
+                        Giờ mong muốn {formData.check_in_time || DEFAULT_CHECK_IN_TIME} → {formData.check_out_time || DEFAULT_CHECK_OUT_TIME}.
+                        {(formData.check_in_time || DEFAULT_CHECK_IN_TIME) < '12:00' &&
+                          ' Nhận trước 12:00 được coi là nhận sớm — các phòng có khách trả cùng ngày bị chặn khỏi gợi ý chính và liệt kê bên dưới.'}
+                        {' '}Chỉ dùng được nếu thỏa thuận giờ với khách liền kề:
                       </div>
+
                       <div className="space-y-1">
                         {flexibleSuggestions.map((f) => (
                           <div
