@@ -84,13 +84,15 @@ async function checkRoomConflictInTx(conn, roomId, checkIn, checkOut, excludeBoo
   const [r2] = await conn.execute(sql2, p2);
   if (r2.length) return { conflict: true, guestName: r2[0].guest_name, source: 'internal' };
 
-  // External bookings (OTA)
-  const [r3] = await conn.execute(
-    `SELECT id, summary, source_name FROM external_bookings
-     WHERE room_id = ? AND check_in_date < ? AND check_out_date > ?`,
-    [roomId, checkOut, checkIn]
-  );
+  // External bookings (OTA). Bỏ qua block OTA đã được attach vào chính booking đang sửa,
+  // nếu không nhân viên sẽ không đổi/gia hạn được ngày của booking gốc từ OTA.
+  const p3 = [roomId, checkOut, checkIn];
+  let sql3 = `SELECT id, summary, source_name FROM external_bookings
+              WHERE room_id = ? AND check_in_date < ? AND check_out_date > ?`;
+  if (excludeBookingId) { sql3 += ' AND (booking_id IS NULL OR booking_id != ?)'; p3.push(excludeBookingId); }
+  const [r3] = await conn.execute(sql3, p3);
   if (r3.length) return { conflict: true, guestName: r3[0].summary || 'OTA', source: r3[0].source_name || 'OTA' };
+
 
   return { conflict: false };
 }
