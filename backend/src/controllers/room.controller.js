@@ -55,8 +55,8 @@ async function getAvailable(req, res) {
          FROM bookings 
          WHERE room_id IS NOT NULL
          AND status NOT IN ('cancelled', 'checked_out')
-         AND DATE(check_in_date) < DATE(?)
-         AND DATE(check_out_date) > DATE(?)
+          AND CONCAT(DATE(check_in_date), ' ', COALESCE(check_in_time, '14:00:00')) < CONCAT(DATE(?), ' 11:00:00')
+          AND CONCAT(DATE(check_out_date), ' ', COALESCE(check_out_time, '11:00:00')) > CONCAT(DATE(?), ' 14:00:00')
        )
        AND r.id NOT IN (
          -- Additional rooms in booking_rooms
@@ -64,8 +64,8 @@ async function getAvailable(req, res) {
          FROM booking_rooms br
          INNER JOIN bookings b ON br.booking_id = b.id
          WHERE b.status NOT IN ('cancelled', 'checked_out')
-         AND DATE(b.check_in_date) < DATE(?)
-         AND DATE(b.check_out_date) > DATE(?)
+          AND CONCAT(DATE(b.check_in_date), ' ', COALESCE(b.check_in_time, '14:00:00')) < CONCAT(DATE(?), ' 11:00:00')
+          AND CONCAT(DATE(b.check_out_date), ' ', COALESCE(b.check_out_time, '11:00:00')) > CONCAT(DATE(?), ' 14:00:00')
        )
        AND r.id NOT IN (
          -- External bookings from OTA iCal
