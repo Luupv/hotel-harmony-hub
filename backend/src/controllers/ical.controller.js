@@ -691,29 +691,63 @@ async function cleanupLegacyBlockBookings() {
   }
 }
 
-async function syncAll(req, res) {
+// Đồng bộ 1 nguồn với tự thử lại khi lỗi (mạng OTA hay chập chờn).
+async function syncSourceWithRetry(source, attempts = 3, delayMs = 20000) {
+  let lastErr;
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await syncSource(source);
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[iCal] ${source.source_name}: lỗi lần ${i}/${attempts} — ${err.message}`);
+      if (i < attempts) await new Promise((r) => setTimeout(r, delayMs * i));
+    }
+  }
+  throw lastErr;
+}
+
+let backgroundSyncRunning = false;
+let lastBackgroundSync = null;
+
+// Chạy nền: không chặn request, lỗi thì tự thử lại
+async function runSyncAllInBackground() {
+  if (backgroundSyncRunning) return;
+  backgroundSyncRunning = true;
+  const startedAt = new Date();
   try {
     await ensureSyncStatusColumns();
     await cleanupLegacyBlockBookings();
     const sources = await query('SELECT * FROM ical_sources');
-    const results = [];
-
+    let ok = 0;
+    let failed = 0;
     for (const source of sources) {
       try {
-        const result = await syncSource(source);
-        results.push({ sourceId: source.id, sourceName: source.source_name, roomId: source.room_id, success: true, ...result });
+        await syncSourceWithRetry(source);
+        ok += 1;
       } catch (err) {
-        await recordSyncError(source.id, err);
-        results.push({ sourceId: source.id, sourceName: source.source_name, success: false, error: err.message });
+        failed += 1;
+        await recordSyncError(source.id, err).catch(() => {});
       }
     }
-
-    res.json({ synced: results.length, results });
+    lastBackgroundSync = { startedAt, finishedAt: new Date(), total: sources.length, ok, failed };
+    console.log(`[iCal] Đồng bộ nền xong: ${ok} thành công, ${failed} lỗi`);
     triggerCalendarBackup();
   } catch (error) {
     console.error('Sync iCal error:', error);
-    res.status(500).json({ error: 'Lỗi đồng bộ iCal' });
+  } finally {
+    backgroundSyncRunning = false;
   }
+}
+
+async function syncAll(req, res) {
+  // Trả lời ngay để giao diện không phải chờ các nguồn OTA chậm
+  runSyncAllInBackground();
+  res.status(202).json({
+    started: true,
+    running: backgroundSyncRunning,
+    message: 'Đang đồng bộ nền, nếu nguồn nào lỗi hệ thống sẽ tự thử lại',
+    lastRun: lastBackgroundSync,
+  });
 }
 
 // Sync a single source
@@ -739,6 +773,7 @@ async function syncOne(req, res) {
     res.status(500).json({ error: error.message || 'Lỗi đồng bộ iCal' });
   }
 }
+
 
 
 // Get external bookings
