@@ -22,7 +22,10 @@ interface RoomStatusItem {
   note: string | null;
   bookingId: string | null;
   guestName: string | null;
+  checkInDate: string | null;
+  checkInTime: string | null;
   checkOutDate: string | null;
+  checkOutTime: string | null;
 }
 
 interface UpcomingRoom {
@@ -30,10 +33,18 @@ interface UpcomingRoom {
   roomNumber: string;
   bookingId: string;
   guestName: string | null;
+  checkInDate: string;
+  checkInTime: string | null;
   checkOutDate: string;
+  checkOutTime: string | null;
   bookingStatus: string;
   assignedTo: string | null;
   assignedToName: string | null;
+}
+
+function formatTime(t: string | null | undefined): string {
+  if (!t) return '';
+  return String(t).slice(0, 5);
 }
 
 export default function RoomStatus() {
@@ -162,8 +173,9 @@ export default function RoomStatus() {
               <div className="min-w-0 flex-1">
                 <div className="font-medium">Phòng {room.roomNumber}</div>
                 <p className="text-xs text-muted-foreground truncate">
-                  {room.guestName ? `Khách: ${room.guestName}` : 'Khách lẻ'} • Trả phòng{' '}
-                  {formatDate(room.checkOutDate)}
+                  {room.guestName ? `Khách: ${room.guestName}` : 'Khách lẻ'} •{' '}
+                  {formatDate(room.checkInDate)} {formatTime(room.checkInTime)} →{' '}
+                  {formatDate(room.checkOutDate)} {formatTime(room.checkOutTime)}
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
@@ -243,7 +255,13 @@ export default function RoomStatus() {
                 </div>
                 <p className="text-xs text-muted-foreground truncate">
                   {room.guestName ? `Khách: ${room.guestName}` : 'Đánh dấu thủ công'}
-                  {room.checkOutDate ? ` • Trả phòng ${formatDate(room.checkOutDate)}` : ''}
+                  {room.checkInDate && room.checkOutDate
+                    ? ` • ${formatDate(room.checkInDate)} ${formatTime(room.checkInTime)} → ${formatDate(
+                        room.checkOutDate
+                      )} ${formatTime(room.checkOutTime)}`
+                    : room.checkOutDate
+                      ? ` • Trả phòng ${formatDate(room.checkOutDate)} ${formatTime(room.checkOutTime)}`
+                      : ''}
                 </p>
               </div>
               {canUpdate && (

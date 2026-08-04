@@ -331,7 +331,7 @@ const getRoomStatus = asyncHandler(async (req, res) => {
     tasks = await query(
       `SELECT t.id AS task_id, t.room_id, t.status AS task_status, t.created_at AS dirty_since,
               t.cleaned_at, t.cleaned_by_name, t.note, t.booking_id,
-              b.guest_name, b.check_out_date
+              b.guest_name, b.check_in_date, b.check_in_time, b.check_out_date, b.check_out_time
        FROM housekeeping_tasks t
        LEFT JOIN bookings b ON b.id = t.booking_id COLLATE utf8mb4_unicode_ci
        WHERE t.id = (
@@ -361,7 +361,10 @@ const getRoomStatus = asyncHandler(async (req, res) => {
       note: t.note ?? null,
       bookingId: t.booking_id ?? null,
       guestName: t.guest_name ?? null,
+      checkInDate: t.check_in_date ?? null,
+      checkInTime: t.check_in_time ?? null,
       checkOutDate: t.check_out_date ?? null,
+      checkOutTime: t.check_out_time ?? null,
     };
   });
 
@@ -387,13 +390,13 @@ const getUpcoming = asyncHandler(async (req, res) => {
 
   const rows = await query(
     `SELECT r.id AS room_id, r.room_number, b.id AS booking_id, b.guest_name,
-            b.check_in_date, b.check_out_date, b.status
+            b.check_in_date, b.check_in_time, b.check_out_date, b.check_out_time, b.status
      FROM bookings b
      JOIN rooms r ON r.id = b.room_id
      WHERE b.check_out_date = ? AND b.status IN ('confirmed','checked_in')
      UNION
      SELECT r.id AS room_id, r.room_number, b.id AS booking_id, b.guest_name,
-            b.check_in_date, b.check_out_date, b.status
+            b.check_in_date, b.check_in_time, b.check_out_date, b.check_out_time, b.status
      FROM booking_rooms br
      JOIN bookings b ON b.id = br.booking_id
      JOIN rooms r ON r.id = br.room_id
@@ -426,7 +429,9 @@ const getUpcoming = asyncHandler(async (req, res) => {
         bookingId: r.booking_id,
         guestName: r.guest_name,
         checkInDate: r.check_in_date,
+        checkInTime: r.check_in_time,
         checkOutDate: r.check_out_date,
+        checkOutTime: r.check_out_time,
         bookingStatus: r.status,
         assignedTo: a ? a.user_id : null,
         assignedToName: a ? a.user_name : null,
