@@ -331,7 +331,7 @@ const getRoomStatus = asyncHandler(async (req, res) => {
     tasks = await query(
       `SELECT t.id AS task_id, t.room_id, t.status AS task_status, t.created_at AS dirty_since,
               t.cleaned_at, t.cleaned_by_name, t.note, t.booking_id,
-              b.guest_name, b.check_out_date
+              b.guest_name, b.check_in_date, b.check_in_time, b.check_out_date, b.check_out_time
        FROM housekeeping_tasks t
        LEFT JOIN bookings b ON b.id = t.booking_id COLLATE utf8mb4_unicode_ci
        WHERE t.id = (
@@ -361,7 +361,10 @@ const getRoomStatus = asyncHandler(async (req, res) => {
       note: t.note ?? null,
       bookingId: t.booking_id ?? null,
       guestName: t.guest_name ?? null,
+      checkInDate: t.check_in_date ?? null,
+      checkInTime: t.check_in_time ?? null,
       checkOutDate: t.check_out_date ?? null,
+      checkOutTime: t.check_out_time ?? null,
     };
   });
 
