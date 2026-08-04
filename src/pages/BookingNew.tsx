@@ -605,6 +605,8 @@ export default function BookingNew() {
         room_id: primaryRoom.roomId,
         check_in_date: formData.check_in_date,
         check_out_date: formData.check_out_date,
+        check_in_time: formData.check_in_time || DEFAULT_CHECK_IN_TIME,
+        check_out_time: formData.check_out_time || DEFAULT_CHECK_OUT_TIME,
         room_price: primaryRoomPrice,
         deposit: formData.deposit,
         notes: formData.notes || '',
