@@ -56,7 +56,7 @@ function formatDateString(date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function generateIcalFeed(roomNumber, bookings) {
+function generateIcalFeed(roomNumber, bookings, roomId) {
   const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   let ical = [
     'BEGIN:VCALENDAR',
