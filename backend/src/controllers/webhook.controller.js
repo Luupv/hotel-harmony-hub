@@ -389,6 +389,58 @@ async function buildOfflineSnapshot(rowsData, motorbikeData) {
   };
 }
 
+// Bảng "Buồng phòng": tình trạng dọn dẹp + ai nhận dọn (dùng để tra cứu khi mất điện/offline)
+async function buildHousekeeping() {
+  const header = ['Phòng', 'Tình trạng', 'Khách vừa trả', 'Ngày trả', 'Người dọn', 'Dọn lúc', 'Ngày nhận việc', 'Người nhận dọn'];
+  try {
+    const rooms = await query(
+      `SELECT id AS room_id, room_number FROM rooms ORDER BY room_number ASC`
+    );
+
+    const tasks = await query(
+      `SELECT t.room_id, t.status, t.cleaned_at, t.cleaned_by_name, b.guest_name, b.check_out_date
+       FROM housekeeping_tasks t
+       LEFT JOIN bookings b ON b.id = t.booking_id
+       WHERE t.id = (
+         SELECT h.id FROM housekeeping_tasks h WHERE h.room_id = t.room_id
+         ORDER BY h.created_at DESC, h.id DESC LIMIT 1
+       )`
+    ).catch(() => []);
+
+    const assigns = await query(
+      `SELECT room_id, work_date, user_name FROM housekeeping_assignments
+       WHERE work_date >= CURDATE() ORDER BY work_date ASC`
+    ).catch(() => []);
+
+    const taskByRoom = new Map(tasks.map((t) => [t.room_id, t]));
+    const assignByRoom = new Map();
+    for (const a of assigns) if (!assignByRoom.has(a.room_id)) assignByRoom.set(a.room_id, a);
+
+    const labels = { dirty: 'Cần dọn', cleaning: 'Đang dọn', clean: 'Đã dọn' };
+    const d = (v) => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : '');
+
+    const rows = rooms.map((r) => {
+      const t = taskByRoom.get(r.room_id) || {};
+      const a = assignByRoom.get(r.room_id) || {};
+      return [
+        r.room_number,
+        labels[t.status] || 'Đã dọn',
+        t.guest_name || '',
+        d(t.check_out_date),
+        t.cleaned_by_name || '',
+        t.cleaned_at ? new Date(t.cleaned_at).toLocaleString('vi-VN') : '',
+        d(a.work_date),
+        a.user_name || '',
+      ];
+    });
+
+    return [header, ...rows];
+  } catch (err) {
+    console.error('Sheet housekeeping build error:', err.message);
+    return [header];
+  }
+}
+
 async function pushToWebhook() {
   const url = await getSetting('sheet_webhook_url');
   if (!url) throw new Error('Chưa cấu hình Webhook URL');
@@ -398,6 +450,7 @@ async function pushToWebhook() {
   const motorbikeData = await buildMotorbikeRentals();
   const roomTabs = await buildRoomTabs(rowsData.main, rowsData.additional, rowsData.external);
   const snapshot = await buildOfflineSnapshot(rowsData, motorbikeData);
+  const housekeeping = await buildHousekeeping();
 
   const payload = {
     secret,
@@ -405,6 +458,7 @@ async function pushToWebhook() {
     calendar,
     motorbikes: motorbikeData.table,
     roomTabs,
+    housekeeping,
     snapshot,
     syncedAt: new Date().toISOString(),
   };
@@ -427,6 +481,7 @@ async function pushToWebhook() {
     calendarRooms: calendar.rows.length,
     motorbikeRows: motorbikeData.table.length - 1,
     roomTabs: roomTabs.length,
+    housekeepingRows: housekeeping.length - 1,
     response: text.slice(0, 200),
   };
 }
