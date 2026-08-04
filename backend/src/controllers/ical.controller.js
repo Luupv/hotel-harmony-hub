@@ -262,7 +262,7 @@ async function exportRoomCalendar(req, res) {
         check_out_date: addDays(r.end, 1),
       }));
 
-    const ical = generateIcalFeed(rooms[0].room_number, [...allBookings, ...holidayBlocks]);
+    const ical = generateIcalFeed(rooms[0].room_number, [...allBookings, ...holidayBlocks], roomId);
 
     res.set({
       'Content-Type': 'text/calendar; charset=utf-8',
