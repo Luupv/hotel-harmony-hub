@@ -158,14 +158,19 @@ export default function BookingNew() {
         return requestedStart < bookingCheckOutStr && requestedEnd > bookingCheckInStr;
       });
 
+      // Server là nguồn chuẩn (đã tính giờ nhận/trả + block OTA). Chỉ dùng
+      // kết quả tính tại chỗ khi chưa có phản hồi từ server.
+      const serverSaysFree = serverAvailableIds ? serverAvailableIds.has(room.id) : !conflictingBooking;
+
       return {
         room,
-        isAvailable: !conflictingBooking && !isSelectedInBooking,
-        hasConflict: !!conflictingBooking,
+        isAvailable: serverSaysFree && !isSelectedInBooking,
+        hasConflict: !serverSaysFree,
         isSelectedInBooking,
       };
     });
-  }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, formData.check_in_time, formData.check_out_time, selectedRooms]);
+  }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, formData.check_in_time, formData.check_out_time, selectedRooms, serverAvailableIds]);
+
 
   // Gợi ý phòng phù hợp / tổ hợp 2 phòng
   const roomSuggestions = useMemo(() => {
