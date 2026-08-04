@@ -192,7 +192,7 @@ async function loadHolidays() {
   if (cache.data && now - cache.at < CACHE_MS) return cache.data;
 
   const currentYear = new Date().getFullYear();
-  const years = Array.from({ length: 10 }, (_, i) => currentYear + i);
+  const years = Array.from({ length: 2 }, (_, i) => currentYear + i);
   const all = [];
   try {
     for (const y of years) {
