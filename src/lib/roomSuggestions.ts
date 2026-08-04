@@ -212,8 +212,9 @@ function hhmm(t?: string | null, fallback = '00:00'): string {
   return String(t).slice(0, 5);
 }
 
-/** Giờ nhận sớm: trước 12:00 luôn coi là "cần linh hoạt" nếu ngày đó có khách trả phòng. */
+/** Các mốc vận hành dùng để cảnh báo khi hai booking nối nhau cùng ngày. */
 export const EARLY_CHECK_IN_LIMIT = '12:00';
+export const LATE_CHECK_OUT_LIMIT = '11:00';
 
 function fmtDay(d: string) {
   const [y, m, dd] = d.split('-');
@@ -238,6 +239,7 @@ export function computeFlexibleSuggestions(
   const wantIn = hhmm(checkInTime, '14:00');
   const wantOut = hhmm(checkOutTime, '11:00');
   const isEarlyCheckIn = wantIn < EARLY_CHECK_IN_LIMIT;
+  const isLateCheckOut = wantOut > LATE_CHECK_OUT_LIMIT;
   const out: FlexSuggestion[] = [];
 
   for (const room of rooms) {
@@ -253,21 +255,26 @@ export function computeFlexibleSuggestions(
       // Khách trước trả đúng ngày mình nhận
       if (b.check_out_date === checkIn) {
         const bOut = hhmm(b.check_out_time, '11:00');
-        if (isEarlyCheckIn || bOut > wantIn) {
+        const previousGuestChecksOutLate = bOut > LATE_CHECK_OUT_LIMIT;
+        if (isEarlyCheckIn || previousGuestChecksOutLate || bOut > wantIn) {
           reasons.push(
-            `Nhận sớm ${wantIn} ngày ${fmtDay(checkIn)} — khách trước (${b.guest_name || 'đang ở'}) trả lúc ${bOut}. ` +
+            `Cùng ngày ${fmtDay(checkIn)}: khách trước (${b.guest_name || 'đang ở'}) trả ${bOut}, khách mới nhận ${wantIn}. ` +
               (bOut > wantIn
-                ? `Cần khách trước trả sớm trước ${wantIn}.`
-                : `Phòng trống từ ${bOut}, cần dọn phòng kịp trước ${wantIn}.`)
+                ? `Giờ đang chồng nhau, cần khách trước trả sớm hoặc khách mới nhận trễ.`
+                : `Cần xác nhận đủ thời gian dọn phòng giữa hai lượt.`)
           );
         }
       }
       // Khách sau nhận đúng ngày mình trả
       if (b.check_in_date === checkOut) {
         const bIn = hhmm(b.check_in_time, '14:00');
-        if (bIn < wantOut) {
+        const nextGuestChecksInEarly = bIn < EARLY_CHECK_IN_LIMIT;
+        if (isLateCheckOut || nextGuestChecksInEarly || bIn < wantOut) {
           reasons.push(
-            `Trả trễ ${wantOut} ngày ${fmtDay(checkOut)} — khách sau nhận lúc ${bIn}. Cần khách sau nhận trễ sau ${wantOut}.`
+            `Cùng ngày ${fmtDay(checkOut)}: khách hiện tại trả ${wantOut}, khách sau (${b.guest_name || 'đã đặt'}) nhận ${bIn}. ` +
+              (bIn < wantOut
+                ? `Giờ đang chồng nhau, cần khách hiện tại trả sớm hoặc khách sau nhận trễ.`
+                : `Khách sau nhận sớm / khách hiện tại trả trễ, cần xác nhận đủ thời gian dọn phòng.`)
           );
         }
       }
