@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Sparkles, RefreshCw, CheckCircle2, BedDouble } from 'lucide-react';
+import { Sparkles, RefreshCw, CheckCircle2, BedDouble, CalendarClock } from 'lucide-react';
 import { formatDate } from '@/lib/constants';
 
 interface RoomStatusItem {
@@ -25,18 +25,36 @@ interface RoomStatusItem {
   checkOutDate: string | null;
 }
 
+interface UpcomingRoom {
+  roomId: string;
+  roomNumber: string;
+  bookingId: string;
+  guestName: string | null;
+  checkOutDate: string;
+  bookingStatus: string;
+}
+
 export default function RoomStatus() {
   const { role } = useAuth();
   const canUpdate = role === 'admin' || role === 'staff' || role === 'housekeeping';
   const [rooms, setRooms] = useState<RoomStatusItem[]>([]);
+  const [upcoming, setUpcoming] = useState<UpcomingRoom[]>([]);
+  const [upcomingDate, setUpcomingDate] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const load = async () => {
     try {
-      const { data, error } = await housekeepingApi.getAll();
-      if (error) throw error;
-      setRooms(Array.isArray(data) ? (data as RoomStatusItem[]) : []);
+      const [statusRes, upcomingRes] = await Promise.all([
+        housekeepingApi.getAll(),
+        housekeepingApi.getUpcoming(),
+      ]);
+      if (statusRes.error) throw statusRes.error;
+      setRooms(Array.isArray(statusRes.data) ? (statusRes.data as RoomStatusItem[]) : []);
+      if (!upcomingRes.error && upcomingRes.data) {
+        setUpcoming((upcomingRes.data.rooms || []) as UpcomingRoom[]);
+        setUpcomingDate(upcomingRes.data.date || '');
+      }
     } catch (err: any) {
       toast.error(err?.message || 'Không tải được tình trạng phòng');
     } finally {
@@ -49,6 +67,7 @@ export default function RoomStatus() {
     const t = setInterval(load, 60_000);
     return () => clearInterval(t);
   }, []);
+
 
   const dirtyRooms = useMemo(() => rooms.filter((r) => r.status !== 'clean'), [rooms]);
   const cleanRooms = useMemo(() => rooms.filter((r) => r.status === 'clean'), [rooms]);
@@ -97,6 +116,40 @@ export default function RoomStatus() {
           Làm mới
         </Button>
       </div>
+
+      <Card className="border-primary/30">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
+            Ngày mai cần dọn{upcomingDate ? ` (${formatDate(upcomingDate)})` : ''}
+            <Badge variant="secondary">{upcoming.length}</Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {upcoming.length === 0 && (
+            <p className="text-sm text-muted-foreground">Ngày mai chưa có phòng nào trả.</p>
+          )}
+          {upcoming.map((room) => (
+            <div
+              key={`${room.bookingId}-${room.roomId}`}
+              className="flex items-center gap-3 rounded-lg border border-border/50 p-3"
+            >
+              <BedDouble className="h-4 w-4 text-muted-foreground flex-shrink-0" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">Phòng {room.roomNumber}</div>
+                <p className="text-xs text-muted-foreground truncate">
+                  {room.guestName ? `Khách: ${room.guestName}` : 'Khách lẻ'} • Trả phòng{' '}
+                  {formatDate(room.checkOutDate)}
+                </p>
+              </div>
+              <Badge variant="outline" className="text-[10px]">
+                {room.bookingStatus === 'checked_in' ? 'Đang ở' : 'Đã xác nhận'}
+              </Badge>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
 
       <Card className="border-destructive/40">
         <CardHeader className="pb-3">
