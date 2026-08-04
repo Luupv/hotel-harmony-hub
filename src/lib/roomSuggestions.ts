@@ -248,8 +248,6 @@ export function computeFlexibleSuggestions(
   const exclude = new Set(opts.excludeRoomIds || []);
   const wantIn = hhmm(checkInTime, '14:00');
   const wantOut = hhmm(checkOutTime, '12:00');
-  const isEarlyCheckIn = wantIn < EARLY_CHECK_IN_LIMIT;
-  const isLateCheckOut = wantOut > LATE_CHECK_OUT_LIMIT;
   const out: FlexSuggestion[] = [];
 
   for (const room of rooms) {
