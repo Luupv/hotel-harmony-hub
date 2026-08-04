@@ -39,6 +39,7 @@ interface UpcomingRoom {
 export default function RoomStatus() {
   const { role, user } = useAuth();
   const canUpdate = role === 'admin' || role === 'staff' || role === 'housekeeping';
+  const isAdmin = role === 'admin';
   const [rooms, setRooms] = useState<RoomStatusItem[]>([]);
   const [upcoming, setUpcoming] = useState<UpcomingRoom[]>([]);
   const [upcomingDate, setUpcomingDate] = useState<string>('');
