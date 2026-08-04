@@ -45,7 +45,7 @@ import { useCheckInOutReminder } from '@/hooks/useCheckInOutReminder';
 import { cn } from '@/lib/utils';
 import { OtaBadge } from '@/components/OtaBadge';
 import { computeRoomSuggestions, type SuggestBooking, type SuggestRoom } from '@/lib/roomSuggestions';
-import { bookingBlocksCalendarNight, isLateCheckOutOnDate, checkOutTimeOf, isEarlyCheckInOnDate, checkInTimeOf } from '@/lib/calendarAvailability';
+import { bookingBlocksCalendarNight, isLateCheckOutOnDate, checkOutTimeOf, isEarlyCheckInOnDate, checkInTimeOf, addOneDay } from '@/lib/calendarAvailability';
 import { Sparkles } from 'lucide-react';
 
 
@@ -328,25 +328,29 @@ export default function Dashboard() {
 
 
 
-        // Trả phòng trễ (sau 11:00) trong các đêm đang chọn → cảnh báo riêng
+        // Khoảng ngày cần soi cảnh báo: các đêm đang chọn + ngày trả phòng (đêm cuối + 1)
+        // Ví dụ chọn 4→5: đêm là ngày 4, nhưng khách nhận sớm 02:00 ngày 5 vẫn chiếm đêm 4.
+        const warningDates = Array.from(
+          new Set(dateStrings.flatMap((d) => [d, addOneDay(d)]))
+        );
+
+        // Trả phòng trễ (sau 11:00) → cảnh báo riêng
         const lateCheckOuts: LateCheckOutInfo[] = [];
+        const earlyCheckIns: EarlyCheckInInfo[] = [];
+        const seenLate = new Set<string>();
+        const seenEarly = new Set<string>();
         [...activeBookings, ...pastBookings].forEach(({ booking: b }) => {
-          dateStrings.forEach((dateStr) => {
-            if (isLateCheckOutOnDate(b, dateStr)) {
+          warningDates.forEach((dateStr) => {
+            if (isLateCheckOutOnDate(b, dateStr) && !seenLate.has(`${b.id}_${dateStr}`)) {
+              seenLate.add(`${b.id}_${dateStr}`);
               lateCheckOuts.push({
                 guestName: b.guest_name || 'Khách',
                 date: dateStr,
                 time: checkOutTimeOf(b),
               });
             }
-          });
-        });
-
-        // Nhận phòng sớm (trước 14:00) trong các đêm đang chọn → cảnh báo riêng
-        const earlyCheckIns: EarlyCheckInInfo[] = [];
-        [...activeBookings, ...pastBookings].forEach(({ booking: b }) => {
-          dateStrings.forEach((dateStr) => {
-            if (isEarlyCheckInOnDate(b, dateStr)) {
+            if (isEarlyCheckInOnDate(b, dateStr) && !seenEarly.has(`${b.id}_${dateStr}`)) {
+              seenEarly.add(`${b.id}_${dateStr}`);
               earlyCheckIns.push({
                 guestName: b.guest_name || 'Khách',
                 date: dateStr,
@@ -355,6 +359,7 @@ export default function Dashboard() {
             }
           });
         });
+
 
         return {
           id: room.id,
