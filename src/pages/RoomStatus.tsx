@@ -255,7 +255,13 @@ export default function RoomStatus() {
                 </div>
                 <p className="text-xs text-muted-foreground truncate">
                   {room.guestName ? `Khách: ${room.guestName}` : 'Đánh dấu thủ công'}
-                  {room.checkOutDate ? ` • Trả phòng ${formatDate(room.checkOutDate)}` : ''}
+                  {room.checkInDate && room.checkOutDate
+                    ? ` • ${formatDate(room.checkInDate)} ${formatTime(room.checkInTime)} → ${formatDate(
+                        room.checkOutDate
+                      )} ${formatTime(room.checkOutTime)}`
+                    : room.checkOutDate
+                      ? ` • Trả phòng ${formatDate(room.checkOutDate)} ${formatTime(room.checkOutTime)}`
+                      : ''}
                 </p>
               </div>
               {canUpdate && (
