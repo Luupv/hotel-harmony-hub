@@ -577,10 +577,11 @@ async function earlyCheckout(req, res) {
       return res.status(400).json({ error: 'Chỉ có thể trả phòng khi đang check-in' });
     }
     const checkInDate = formatDateString(rows[0].check_in_date);
-    if (newCheckOutDate <= checkInDate) {
+    if (newCheckOutDate < checkInDate) {
       await conn.rollback();
-      return res.status(400).json({ error: 'Ngày trả phòng phải sau ngày nhận phòng' });
+      return res.status(400).json({ error: 'Ngày trả phòng không được trước ngày nhận phòng' });
     }
+
 
     await conn.execute(
       "UPDATE bookings SET check_out_date = ?, room_price = ?, status = 'checked_out' WHERE id = ?",
