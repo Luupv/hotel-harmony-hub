@@ -212,6 +212,14 @@ function hhmm(t?: string | null, fallback = '00:00'): string {
   return String(t).slice(0, 5);
 }
 
+/** Giờ nhận sớm: trước 12:00 luôn coi là "cần linh hoạt" nếu ngày đó có khách trả phòng. */
+export const EARLY_CHECK_IN_LIMIT = '12:00';
+
+function fmtDay(d: string) {
+  const [y, m, dd] = d.split('-');
+  return `${dd}/${m}/${y}`;
+}
+
 /**
  * @param checkInTime giờ nhận mong muốn (HH:mm)
  * @param checkOutTime giờ trả mong muốn (HH:mm)
@@ -229,6 +237,7 @@ export function computeFlexibleSuggestions(
   const exclude = new Set(opts.excludeRoomIds || []);
   const wantIn = hhmm(checkInTime, '14:00');
   const wantOut = hhmm(checkOutTime, '11:00');
+  const isEarlyCheckIn = wantIn < EARLY_CHECK_IN_LIMIT;
   const out: FlexSuggestion[] = [];
 
   for (const room of rooms) {
@@ -244,9 +253,12 @@ export function computeFlexibleSuggestions(
       // Khách trước trả đúng ngày mình nhận
       if (b.check_out_date === checkIn) {
         const bOut = hhmm(b.check_out_time, '11:00');
-        if (bOut > wantIn) {
+        if (isEarlyCheckIn || bOut > wantIn) {
           reasons.push(
-            `Khách trước (${b.guest_name || 'đang ở'}) trả lúc ${bOut} — cần trả sớm trước ${wantIn} để nhận phòng sớm`
+            `Nhận sớm ${wantIn} ngày ${fmtDay(checkIn)} — khách trước (${b.guest_name || 'đang ở'}) trả lúc ${bOut}. ` +
+              (bOut > wantIn
+                ? `Cần khách trước trả sớm trước ${wantIn}.`
+                : `Phòng trống từ ${bOut}, cần dọn phòng kịp trước ${wantIn}.`)
           );
         }
       }
@@ -255,7 +267,7 @@ export function computeFlexibleSuggestions(
         const bIn = hhmm(b.check_in_time, '14:00');
         if (bIn < wantOut) {
           reasons.push(
-            `Khách sau nhận lúc ${bIn} — cần nhận trễ sau ${wantOut} nếu muốn trả phòng muộn`
+            `Trả trễ ${wantOut} ngày ${fmtDay(checkOut)} — khách sau nhận lúc ${bIn}. Cần khách sau nhận trễ sau ${wantOut}.`
           );
         }
       }
@@ -266,3 +278,4 @@ export function computeFlexibleSuggestions(
 
   return out.slice(0, opts.max ?? 8);
 }
+
