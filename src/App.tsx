@@ -33,6 +33,7 @@ const ICalSync = lazy(() => import("./pages/ICalSync"));
 const OTABookings = lazy(() => import("./pages/OTABookings"));
 const RoomOptimization = lazy(() => import("./pages/RoomOptimization"));
 const AuditLogs = lazy(() => import("./pages/AuditLogs"));
+const RoomStatus = lazy(() => import("./pages/RoomStatus"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -141,6 +142,7 @@ const App = () => {
                     <Route path="/room-optimization" element={<RequireAdmin><RoomOptimization /></RequireAdmin>} />
                     <Route path="/audit-logs" element={<RequireAdmin><AuditLogs /></RequireAdmin>} />
                     <Route path="/ota-bookings" element={<OTABookings />} />
+                    <Route path="/room-status" element={<RoomStatus />} />
 
 
                   </Route>
