@@ -285,6 +285,78 @@ export default function CalendarPage() {
     }).filter(rt => rt.total > 0);
   };
 
+  // Phòng còn trống trong TẤT CẢ ngày đã chọn (dùng để chặn)
+  const getBlockableRooms = (): Room[] => {
+    const available = new Set(
+      getAggregatedAvailability().flatMap(rt => rt.availableRooms)
+    );
+    return allRooms.filter(r => available.has(r.room_number));
+  };
+
+  const getBlockRange = () => {
+    const sorted = [...selectedDates].sort((a, b) => a.getTime() - b.getTime());
+    const start = sorted[0];
+    const end = new Date(sorted[sorted.length - 1]);
+    end.setDate(end.getDate() + 1);
+    return { checkInDate: formatLocalDateString(start), checkOutDate: formatLocalDateString(end) };
+  };
+
+  const openBlockDialog = () => {
+    if (selectedDates.length === 0) return;
+    setBlockRoomIds([]);
+    setIsBlockOpen(true);
+  };
+
+  const toggleBlockRoom = (roomId: string) => {
+    setBlockRoomIds(prev =>
+      prev.includes(roomId) ? prev.filter(id => id !== roomId) : [...prev, roomId]
+    );
+  };
+
+  const handleBlockRooms = async () => {
+    if (blockRoomIds.length === 0) {
+      toast.error('Vui lòng chọn ít nhất 1 phòng để chặn');
+      return;
+    }
+    const { checkInDate, checkOutDate } = getBlockRange();
+    setIsBlocking(true);
+    let ok = 0;
+    const errors: string[] = [];
+    for (const roomId of blockRoomIds) {
+      const room = allRooms.find(r => r.id === roomId);
+      try {
+        const res = await bookingsApi.create({
+          roomId,
+          guestName: '🔒 Block (Thủ công)',
+          guestPhone: '',
+          checkInDate,
+          checkOutDate,
+          roomPrice: 0,
+          deposit: 0,
+          notes: 'Chặn phòng từ lịch tổng quan',
+          roomLocked: true,
+        });
+        if ((res as any)?.error) {
+          errors.push(`P.${room?.room_number}: ${(res as any).error}`);
+        } else {
+          ok += 1;
+        }
+      } catch (e: any) {
+        errors.push(`P.${room?.room_number}: ${e?.message || 'Lỗi không xác định'}`);
+      }
+    }
+    setIsBlocking(false);
+    if (ok > 0) {
+      toast.success(`Đã chặn ${ok} phòng từ ${formatDate(new Date(checkInDate))} đến ${formatDate(new Date(checkOutDate))}`);
+      setIsBlockOpen(false);
+      setSelectedDates([]);
+      fetchCalendarData();
+    }
+    if (errors.length > 0) {
+      toast.error(errors.join(' | '));
+    }
+  };
+
   const getStatusColor = (bookedRooms: number, totalRooms: number) => {
     if (totalRooms === 0) return 'bg-muted';
     const ratio = bookedRooms / totalRooms;
