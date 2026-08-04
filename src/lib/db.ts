@@ -577,6 +577,16 @@ export const housekeepingApi = {
       `/housekeeping/upcoming${date ? `?date=${date}` : ''}`
     ),
 
+  claimAssignment: (data: { roomId: string; date: string; bookingId?: string | null }) =>
+    apiRequest<{ message: string }>('/housekeeping/assignments', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  releaseAssignment: (data: { roomId: string; date: string }) =>
+    apiRequest<{ message: string }>('/housekeeping/assignments', {
+      method: 'DELETE',
+      body: JSON.stringify(data),
+    }),
   markClean: (roomId: string, note?: string) =>
     apiRequest<{ message: string }>(`/housekeeping/rooms/${roomId}/clean`, {
       method: 'POST',

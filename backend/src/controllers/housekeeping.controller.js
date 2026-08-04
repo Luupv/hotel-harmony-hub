@@ -28,6 +28,18 @@ async function ensureHousekeepingSchema() {
       INDEX idx_hk_booking (booking_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 
+    await query(`CREATE TABLE IF NOT EXISTS housekeeping_assignments (
+      id CHAR(36) PRIMARY KEY,
+      work_date DATE NOT NULL,
+      room_id CHAR(36) NOT NULL,
+      booking_id CHAR(36) NULL,
+      user_id CHAR(36) NOT NULL,
+      user_name VARCHAR(255) NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uniq_hk_assign (work_date, room_id),
+      INDEX idx_hk_assign_user (user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
     // Mở rộng enum role nếu cần (bỏ qua nếu cột là VARCHAR)
     try {
       const rows = await query(
@@ -186,18 +198,90 @@ const getUpcoming = asyncHandler(async (req, res) => {
     String(a.room_number).localeCompare(String(b.room_number), 'vi', { numeric: true })
   );
 
+  let assigns = [];
+  try {
+    assigns = await query(
+      `SELECT room_id, user_id, user_name, created_at FROM housekeeping_assignments WHERE work_date = ?`,
+      [date]
+    );
+  } catch (err) {
+    console.error('Housekeeping assignment query error:', err.message);
+  }
+  const byRoom = new Map(assigns.map((a) => [a.room_id, a]));
+
   res.json({
     date,
-    rooms: rows.map((r) => ({
-      roomId: r.room_id,
-      roomNumber: r.room_number,
-      bookingId: r.booking_id,
-      guestName: r.guest_name,
-      checkInDate: r.check_in_date,
-      checkOutDate: r.check_out_date,
-      bookingStatus: r.status,
-    })),
+    rooms: rows.map((r) => {
+      const a = byRoom.get(r.room_id);
+      return {
+        roomId: r.room_id,
+        roomNumber: r.room_number,
+        bookingId: r.booking_id,
+        guestName: r.guest_name,
+        checkInDate: r.check_in_date,
+        checkOutDate: r.check_out_date,
+        bookingStatus: r.status,
+        assignedTo: a ? a.user_id : null,
+        assignedToName: a ? a.user_name : null,
+        assignedAt: a ? a.created_at : null,
+      };
+    }),
   });
+});
+
+// POST /api/housekeeping/assignments — nhân viên nhận việc dọn phòng cho 1 ngày
+const claimAssignment = asyncHandler(async (req, res) => {
+  await ensureHousekeepingSchema();
+  const { roomId, bookingId } = req.body || {};
+  let date = req.body?.date;
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
+    throw new ApiError(400, 'Ngày nhận việc không hợp lệ');
+  }
+
+  const rooms = await query('SELECT id, room_number FROM rooms WHERE id = ?', [roomId]);
+  if (rooms.length === 0) throw new ApiError(404, 'Không tìm thấy phòng');
+
+  const existing = await query(
+    'SELECT user_id, user_name FROM housekeeping_assignments WHERE work_date = ? AND room_id = ?',
+    [date, roomId]
+  );
+  if (existing.length > 0 && existing[0].user_id !== req.user.id) {
+    throw new ApiError(409, `Phòng này đã được ${existing[0].user_name || 'nhân viên khác'} nhận`);
+  }
+  if (existing.length > 0) {
+    return res.json({ message: 'Bạn đã nhận phòng này rồi' });
+  }
+
+  await query(
+    `INSERT INTO housekeeping_assignments (id, work_date, room_id, booking_id, user_id, user_name)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [uuidv4(), date, roomId, bookingId || null, req.user.id, req.user.full_name || req.user.username]
+  );
+
+  res.status(201).json({ message: `Bạn đã nhận dọn phòng ${rooms[0].room_number}` });
+});
+
+// DELETE /api/housekeeping/assignments — bỏ nhận việc
+const releaseAssignment = asyncHandler(async (req, res) => {
+  await ensureHousekeepingSchema();
+  const roomId = req.body?.roomId || req.query.roomId;
+  const date = req.body?.date || req.query.date;
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
+    throw new ApiError(400, 'Ngày không hợp lệ');
+  }
+
+  const existing = await query(
+    'SELECT id, user_id, user_name FROM housekeeping_assignments WHERE work_date = ? AND room_id = ?',
+    [date, roomId]
+  );
+  if (existing.length === 0) return res.json({ message: 'Chưa có ai nhận phòng này' });
+
+  if (existing[0].user_id !== req.user.id && req.user.role !== 'admin') {
+    throw new ApiError(403, 'Chỉ người nhận việc hoặc quản trị viên mới được hủy');
+  }
+
+  await query('DELETE FROM housekeeping_assignments WHERE id = ?', [existing[0].id]);
+  res.json({ message: 'Đã hủy nhận việc' });
 });
 
 
@@ -268,6 +352,8 @@ module.exports = {
   createTasksForBooking,
   getRoomStatus,
   getUpcoming,
+  claimAssignment,
+  releaseAssignment,
   markClean,
   markDirty,
 };

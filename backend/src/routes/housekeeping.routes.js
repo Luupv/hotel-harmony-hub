@@ -21,6 +21,15 @@ router.get('/', ctrl.getRoomStatus);
 router.get('/upcoming', ctrl.getUpcoming);
 
 
+router.post('/assignments', requireHousekeepingAccess, [
+  body('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
+  body('date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Ngày không hợp lệ'),
+  body('bookingId').optional({ nullable: true }).isString(),
+  validate
+], ctrl.claimAssignment);
+
+router.delete('/assignments', requireHousekeepingAccess, ctrl.releaseAssignment);
+
 router.post('/rooms/:roomId/clean', requireHousekeepingAccess, [
   param('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
   body('note').optional({ nullable: true }).trim(),
