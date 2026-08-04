@@ -96,40 +96,61 @@ async function createTasksForBooking(bookingId, conn = null) {
 const getRoomStatus = asyncHandler(async (req, res) => {
   await ensureHousekeepingSchema();
 
+  // Lấy phòng trước (luôn hoạt động kể cả khi chưa có task nào)
   const rooms = await query(
-    `SELECT r.id AS room_id, r.room_number, r.status AS room_status,
-            t.id AS task_id, t.status AS task_status, t.created_at AS dirty_since,
-            t.cleaned_at, t.cleaned_by_name, t.note, t.booking_id,
-            b.guest_name, b.check_out_date
-     FROM rooms r
-     LEFT JOIN (
-       SELECT h1.* FROM housekeeping_tasks h1
-       JOIN (
-         SELECT room_id, MAX(created_at) AS mx
-         FROM housekeeping_tasks GROUP BY room_id
-       ) h2 ON h2.room_id = h1.room_id AND h2.mx = h1.created_at
-     ) t ON t.room_id = r.id
-     LEFT JOIN bookings b ON b.id = t.booking_id
-     ORDER BY (t.status IS NOT NULL AND t.status <> 'clean') DESC, r.room_number ASC`
+    `SELECT id AS room_id, room_number, status AS room_status FROM rooms ORDER BY room_number ASC`
   );
 
-  res.json(
-    rooms.map((r) => ({
+  // Task mới nhất theo phòng — dùng subquery theo id để tránh lỗi khi created_at trùng nhau
+  let tasks = [];
+  try {
+    tasks = await query(
+      `SELECT t.id AS task_id, t.room_id, t.status AS task_status, t.created_at AS dirty_since,
+              t.cleaned_at, t.cleaned_by_name, t.note, t.booking_id,
+              b.guest_name, b.check_out_date
+       FROM housekeeping_tasks t
+       LEFT JOIN bookings b ON b.id = t.booking_id
+       WHERE t.id = (
+         SELECT h.id FROM housekeeping_tasks h
+         WHERE h.room_id = t.room_id
+         ORDER BY h.created_at DESC, h.id DESC
+         LIMIT 1
+       )`
+    );
+  } catch (err) {
+    console.error('Housekeeping status query error:', err.message);
+  }
+
+  const byRoom = new Map(tasks.map((t) => [t.room_id, t]));
+
+  const result = rooms.map((r) => {
+    const t = byRoom.get(r.room_id) || {};
+    return {
       roomId: r.room_id,
       roomNumber: r.room_number,
       roomStatus: r.room_status,
-      taskId: r.task_id,
-      status: r.task_status || 'clean',
-      dirtySince: r.dirty_since,
-      cleanedAt: r.cleaned_at,
-      cleanedByName: r.cleaned_by_name,
-      note: r.note,
-      bookingId: r.booking_id,
-      guestName: r.guest_name,
-      checkOutDate: r.check_out_date,
-    }))
-  );
+      taskId: t.task_id ?? null,
+      status: t.task_status || 'clean',
+      dirtySince: t.dirty_since ?? null,
+      cleanedAt: t.cleaned_at ?? null,
+      cleanedByName: t.cleaned_by_name ?? null,
+      note: t.note ?? null,
+      bookingId: t.booking_id ?? null,
+      guestName: t.guest_name ?? null,
+      checkOutDate: t.check_out_date ?? null,
+    };
+  });
+
+  result.sort((a, b) => {
+    const ad = a.status !== 'clean' ? 0 : 1;
+    const bd = b.status !== 'clean' ? 0 : 1;
+    if (ad !== bd) return ad - bd;
+    return String(a.roomNumber).localeCompare(String(b.roomNumber), 'vi', { numeric: true });
+  });
+
+  res.json(result);
 });
+
 
 // POST /api/housekeeping/rooms/:roomId/clean — đánh dấu đã dọn
 const markClean = asyncHandler(async (req, res) => {
