@@ -1,7 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const { query, getConnection } = require('../config/database');
 const { triggerCalendarBackup } = require('./googleSheets.controller');
-const { createTasksForBooking } = require('./housekeeping.controller');
+const { createTasksForBooking, syncAssignmentsForBooking } = require('./housekeeping.controller');
 
 // Helper to format date as YYYY-MM-DD string (local timezone)
 function formatDateString(date) {
@@ -425,6 +425,11 @@ async function update(req, res) {
 
     if (newVals.status === 'checked_out' && cur.status !== 'checked_out') {
       await createTasksForBooking(id);
+    }
+
+    // Gia hạn / đổi ngày trả phòng → dời lịch nhận dọn theo ngày mới
+    if (newVals.check_out_date && newVals.check_out_date !== formatDateString(cur.check_out_date)) {
+      await syncAssignmentsForBooking(id, newVals.check_out_date);
     }
 
     await recalculateTotal(id);
