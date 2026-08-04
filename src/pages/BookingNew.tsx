@@ -175,6 +175,30 @@ export default function BookingNew() {
     );
   }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, selectedRooms]);
 
+  // Gợi ý theo giờ linh hoạt (khách trước trả sớm / khách sau nhận trễ)
+  const flexibleSuggestions = useMemo(() => {
+    if (!formData.check_in_date || !formData.check_out_date) return [];
+    return computeFlexibleSuggestions(
+      allRooms as any,
+      existingBookings as any,
+      formData.check_in_date,
+      formData.check_out_date,
+      formData.check_in_time || DEFAULT_CHECK_IN_TIME,
+      formData.check_out_time || DEFAULT_CHECK_OUT_TIME,
+      { excludeRoomIds: selectedRooms.map(sr => sr.roomId), max: 8 }
+    );
+  }, [
+    allRooms,
+    existingBookings,
+    formData.check_in_date,
+    formData.check_out_date,
+    formData.check_in_time,
+    formData.check_out_time,
+    selectedRooms,
+  ]);
+
+
+
   // Normalize room type access (API may return room_types or room_type)
   const getRoomType = (room: Room) => room.room_types || room.room_type;
 
