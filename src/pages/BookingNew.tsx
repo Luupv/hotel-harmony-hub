@@ -43,6 +43,9 @@ interface Booking {
   room_id: string;
   check_in_date: string;
   check_out_date: string;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  guest_name?: string | null;
   status: string;
   additional_room_ids?: string[]; // room IDs from booking_rooms
 }
