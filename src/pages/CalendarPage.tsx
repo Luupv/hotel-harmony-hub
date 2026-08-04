@@ -146,7 +146,7 @@ export default function CalendarPage() {
         const currentDay = new Date(d);
         const dateStr = formatLocalDateString(currentDay);
 
-        // Mỗi ô lịch đại diện cho một đêm tiêu chuẩn: 14:00 ngày D → 11:00 ngày D+1.
+        // Mỗi ô lịch đại diện cho một đêm tiêu chuẩn: 14:00 ngày D → 12:00 ngày D+1.
         // Vì vậy booking nhận 04:00 ngày D+1 vẫn chặn đêm D, và booking trả 21:00
         // ngày D+1 vẫn chặn đêm D+1.
         const nextDateStr = addOneDay(dateStr);

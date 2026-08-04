@@ -360,7 +360,7 @@ async function buildOfflineSnapshot(rowsData, motorbikeData) {
     check_in_date: String(b.check_in_date).slice(0, 10),
     check_out_date: String(b.check_out_date).slice(0, 10),
     check_in_time: b.check_in_time || '14:00:00',
-    check_out_time: b.check_out_time || '11:00:00',
+    check_out_time: b.check_out_time || '12:00:00',
     status: b.status,
     total_amount: b.total_amount,
     booking_type: b.booking_type,

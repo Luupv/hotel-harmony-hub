@@ -20,7 +20,7 @@ async function ensureBookingTimeSchema() {
   }
   if (!have.has('check_out_time')) {
     await query(
-      `ALTER TABLE bookings ADD COLUMN check_out_time TIME NOT NULL DEFAULT '11:00:00' AFTER check_in_time`
+      `ALTER TABLE bookings ADD COLUMN check_out_time TIME NOT NULL DEFAULT '12:00:00' AFTER check_in_time`
     );
   }
 

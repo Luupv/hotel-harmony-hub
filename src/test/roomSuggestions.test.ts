@@ -17,35 +17,35 @@ describe('room suggestions with boundary times', () => {
   it('blocks the previous stay when the next guest checks in at 04:00', () => {
     const result = computeRoomSuggestions([room], existing, '2026-08-06', '2026-08-07', {
       checkInTime: '14:00',
-      checkOutTime: '11:00',
+      checkOutTime: '12:00',
     });
 
     expect(result.singles).toHaveLength(0);
     expect(computeFlexibleSuggestions(
-      [room], existing, '2026-08-06', '2026-08-07', '14:00', '11:00'
+      [room], existing, '2026-08-06', '2026-08-07', '14:00', '12:00'
     )[0]?.reasons[0]).toContain('nhận 04:00');
   });
 
   it('blocks the next stay when the current guest checks out at 21:00', () => {
     const result = computeRoomSuggestions([room], existing, '2026-08-08', '2026-08-09', {
       checkInTime: '14:00',
-      checkOutTime: '11:00',
+      checkOutTime: '12:00',
     });
 
     expect(result.singles).toHaveLength(0);
     expect(computeFlexibleSuggestions(
-      [room], existing, '2026-08-08', '2026-08-09', '14:00', '11:00'
+      [room], existing, '2026-08-08', '2026-08-09', '14:00', '12:00'
     )[0]?.reasons[0]).toContain('trả 21:00');
   });
 
   it.each([1, 2, 3])('keeps both boundary searches blocked on verification run %s', () => {
     const before = computeRoomSuggestions([room], existing, '2026-08-06', '2026-08-07', {
       checkInTime: '14:00',
-      checkOutTime: '11:00',
+      checkOutTime: '12:00',
     });
     const after = computeRoomSuggestions([room], existing, '2026-08-08', '2026-08-09', {
       checkInTime: '14:00',
-      checkOutTime: '11:00',
+      checkOutTime: '12:00',
     });
 
     expect(before.singles).toHaveLength(0);

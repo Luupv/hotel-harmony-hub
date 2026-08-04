@@ -62,15 +62,15 @@ function roomAvailable(
   to: string,
   bookings: SuggestBooking[],
   fromTime = '14:00',
-  toTime = '11:00'
+  toTime = '12:00'
 ): boolean {
   if (from >= to) return false;
   const requestedStart = `${from} ${hhmm(fromTime, '14:00')}`;
-  const requestedEnd = `${to} ${hhmm(toTime, '11:00')}`;
+  const requestedEnd = `${to} ${hhmm(toTime, '12:00')}`;
   return !roomBookings(roomId, bookings).some(
     (b) => {
       const bookedStart = `${b.check_in_date} ${hhmm(b.check_in_time, '14:00')}`;
-      const bookedEnd = `${b.check_out_date} ${hhmm(b.check_out_time, '11:00')}`;
+      const bookedEnd = `${b.check_out_date} ${hhmm(b.check_out_time, '12:00')}`;
       return requestedStart < bookedEnd && requestedEnd > bookedStart;
     }
   );
@@ -177,7 +177,7 @@ export function computeRoomSuggestions(
 
   for (const rA of candidates) {
     for (const split of splits) {
-      if (!roomAvailable(rA.id, checkIn, split, bookings, opts.checkInTime, '11:00')) continue;
+      if (!roomAvailable(rA.id, checkIn, split, bookings, opts.checkInTime, '12:00')) continue;
       for (const rB of candidates) {
         if (rB.id === rA.id) continue;
         if (!roomAvailable(rB.id, split, checkOut, bookings, '14:00', opts.checkOutTime)) continue;
@@ -224,7 +224,7 @@ function hhmm(t?: string | null, fallback = '00:00'): string {
 
 /** Các mốc vận hành dùng để cảnh báo khi hai booking nối nhau cùng ngày. */
 export const EARLY_CHECK_IN_LIMIT = '12:00';
-export const LATE_CHECK_OUT_LIMIT = '11:00';
+export const LATE_CHECK_OUT_LIMIT = '12:00';
 
 function fmtDay(d: string) {
   const [y, m, dd] = d.split('-');
@@ -247,7 +247,7 @@ export function computeFlexibleSuggestions(
   if (!checkIn || !checkOut || checkIn >= checkOut) return [];
   const exclude = new Set(opts.excludeRoomIds || []);
   const wantIn = hhmm(checkInTime, '14:00');
-  const wantOut = hhmm(checkOutTime, '11:00');
+  const wantOut = hhmm(checkOutTime, '12:00');
   const isEarlyCheckIn = wantIn < EARLY_CHECK_IN_LIMIT;
   const isLateCheckOut = wantOut > LATE_CHECK_OUT_LIMIT;
   const out: FlexSuggestion[] = [];
@@ -264,7 +264,7 @@ export function computeFlexibleSuggestions(
     for (const b of rb) {
       // Khách trước trả đúng ngày mình nhận
       if (b.check_out_date === checkIn) {
-        const bOut = hhmm(b.check_out_time, '11:00');
+        const bOut = hhmm(b.check_out_time, '12:00');
         const previousGuestChecksOutLate = bOut > LATE_CHECK_OUT_LIMIT;
         if (isEarlyCheckIn || previousGuestChecksOutLate || bOut > wantIn) {
           reasons.push(
