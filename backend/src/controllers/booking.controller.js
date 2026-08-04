@@ -70,8 +70,8 @@ async function checkRoomConflictInTx(
   let sql1 = `SELECT b.id, b.guest_name FROM bookings b
               WHERE b.room_id = ?
               AND b.status NOT IN ('cancelled', 'checked_out')
-              AND CONCAT(b.check_in_date, ' ', COALESCE(b.check_in_time, '14:00:00')) < ?
-              AND CONCAT(b.check_out_date, ' ', COALESCE(b.check_out_time, '11:00:00')) > ?`;
+              AND TIMESTAMP(DATE(b.check_in_date), COALESCE(b.check_in_time, '14:00:00')) < TIMESTAMP(?)
+              AND TIMESTAMP(DATE(b.check_out_date), COALESCE(b.check_out_time, '11:00:00')) > TIMESTAMP(?)`;
   if (excludeBookingId) { sql1 += ' AND b.id != ?'; p1.push(excludeBookingId); }
   sql1 += ' FOR UPDATE';
   const [r1] = await conn.execute(sql1, p1);
@@ -83,8 +83,8 @@ async function checkRoomConflictInTx(
               INNER JOIN bookings b ON br.booking_id = b.id
               WHERE br.room_id = ?
               AND b.status NOT IN ('cancelled', 'checked_out')
-              AND CONCAT(b.check_in_date, ' ', COALESCE(b.check_in_time, '14:00:00')) < ?
-              AND CONCAT(b.check_out_date, ' ', COALESCE(b.check_out_time, '11:00:00')) > ?`;
+              AND TIMESTAMP(DATE(b.check_in_date), COALESCE(b.check_in_time, '14:00:00')) < TIMESTAMP(?)
+              AND TIMESTAMP(DATE(b.check_out_date), COALESCE(b.check_out_time, '11:00:00')) > TIMESTAMP(?)`;
   if (excludeBookingId) { sql2 += ' AND b.id != ?'; p2.push(excludeBookingId); }
   sql2 += ' FOR UPDATE';
   const [r2] = await conn.execute(sql2, p2);
@@ -208,7 +208,7 @@ async function create(req, res) {
       const conflict = await checkRoomConflictInTx(conn, roomId, checkInDate, checkOutDate, null, ciTime, coTime);
       if (conflict.conflict) {
         await conn.rollback();
-        return res.status(400).json({
+        return res.status(409).json({
           error: conflict.source === 'internal'
             ? `Phòng đã được đặt bởi "${conflict.guestName}" trong khoảng thời gian này`
             : `Phòng bị chặn bởi ${conflict.source}`
@@ -411,7 +411,7 @@ async function update(req, res) {
       const conflict = await checkRoomConflictInTx(conn, newRoomId, newCheckIn, newCheckOut, id, newCheckInTime, newCheckOutTime);
       if (conflict.conflict) {
         await conn.rollback();
-        return res.status(400).json({
+        return res.status(409).json({
           error: conflict.source === 'internal'
             ? `Phòng đã được đặt bởi "${conflict.guestName}" trong khoảng này`
             : `Phòng bị chặn bởi ${conflict.source}`
@@ -427,7 +427,7 @@ async function update(req, res) {
           const c = await checkRoomConflictInTx(conn, ar.room_id, newCheckIn, newCheckOut, id, newCheckInTime, newCheckOutTime);
           if (c.conflict) {
             await conn.rollback();
-            return res.status(400).json({
+            return res.status(409).json({
               error: `Phòng phụ ${ar.room_number || ''} bị trùng lịch với "${c.guestName}" trong khoảng mới`
             });
           }
@@ -499,34 +499,22 @@ async function checkIn(req, res) {
     }
     const booking = bookingRows[0];
 
+    const bookingCheckIn = formatDateString(booking.check_in_date);
+    const bookingCheckOut = formatDateString(booking.check_out_date);
+    const bookingCheckInTime = booking.check_in_time || '14:00:00';
+    const bookingCheckOutTime = booking.check_out_time || '11:00:00';
+
     if (booking.room_id) {
-      const [conflicts] = await conn.execute(
-        `SELECT b.id, b.guest_name FROM bookings b
-         WHERE b.room_id = ? AND b.id != ? AND b.status = 'checked_in'
-         AND b.check_in_date < ? AND b.check_out_date > ?
-         UNION
-         SELECT b.id, b.guest_name FROM booking_rooms br
-         INNER JOIN bookings b ON br.booking_id = b.id
-         WHERE br.room_id = ? AND b.id != ? AND b.status = 'checked_in'
-         AND b.check_in_date < ? AND b.check_out_date > ?`,
-        [booking.room_id, id, booking.check_out_date, booking.check_in_date,
-         booking.room_id, id, booking.check_out_date, booking.check_in_date]
+      const conflict = await checkRoomConflictInTx(
+        conn, booking.room_id, bookingCheckIn, bookingCheckOut, id,
+        bookingCheckInTime, bookingCheckOutTime
       );
-      if (conflicts.length > 0) {
+      if (conflict.conflict) {
         await conn.rollback();
-        return res.status(400).json({
-          error: `Phòng đang có khách "${conflicts[0].guest_name}" chưa check-out.`
-        });
-      }
-      const [extConflicts] = await conn.execute(
-        `SELECT id, source_name FROM external_bookings
-         WHERE room_id = ? AND check_in_date < ? AND check_out_date > ?`,
-        [booking.room_id, booking.check_out_date, booking.check_in_date]
-      );
-      if (extConflicts.length > 0) {
-        await conn.rollback();
-        return res.status(400).json({
-          error: `Phòng đang bị chặn bởi booking từ ${extConflicts[0].source_name || 'OTA'}.`
+        return res.status(409).json({
+          error: conflict.source === 'internal'
+            ? `Phòng trùng lịch với "${conflict.guestName}" theo ngày và giờ nhận/trả phòng.`
+            : `Phòng đang bị chặn bởi ${conflict.source}.`
         });
       }
     }
@@ -536,22 +524,14 @@ async function checkIn(req, res) {
       [id]
     );
     for (const ar of additionalRooms) {
-      const [arConflicts] = await conn.execute(
-        `SELECT b.id, b.guest_name FROM bookings b
-         WHERE b.room_id = ? AND b.id != ? AND b.status = 'checked_in'
-         AND b.check_in_date < ? AND b.check_out_date > ?
-         UNION
-         SELECT b.id, b.guest_name FROM booking_rooms br2
-         INNER JOIN bookings b ON br2.booking_id = b.id
-         WHERE br2.room_id = ? AND b.id != ? AND b.status = 'checked_in'
-         AND b.check_in_date < ? AND b.check_out_date > ?`,
-        [ar.room_id, id, booking.check_out_date, booking.check_in_date,
-         ar.room_id, id, booking.check_out_date, booking.check_in_date]
+      const conflict = await checkRoomConflictInTx(
+        conn, ar.room_id, bookingCheckIn, bookingCheckOut, id,
+        bookingCheckInTime, bookingCheckOutTime
       );
-      if (arConflicts.length > 0) {
+      if (conflict.conflict) {
         await conn.rollback();
-        return res.status(400).json({
-          error: `Phòng ${ar.room_number || 'phụ'} đang có khách "${arConflicts[0].guest_name}" chưa check-out.`
+        return res.status(409).json({
+          error: `Phòng ${ar.room_number || 'phụ'} trùng lịch với "${conflict.guestName}" theo ngày và giờ nhận/trả phòng.`
         });
       }
     }
@@ -845,7 +825,7 @@ async function addRoom(req, res) {
     );
     if (conflict.conflict) {
       await conn.rollback();
-      return res.status(400).json({
+      return res.status(409).json({
         error: conflict.source === 'internal'
           ? `Phòng đã được đặt bởi "${conflict.guestName}" trong khoảng này`
           : `Phòng bị chặn bởi ${conflict.source}`

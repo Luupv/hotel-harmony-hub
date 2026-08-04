@@ -272,8 +272,9 @@ async function apiRequest<T>(
       const sheet = await trySheetFallback<T>(endpoint);
       if (sheet) return { data: sheet.data, error: null, fromCache: true, cachedAt: sheet.cachedAt };
     }
-    // Backend chết mà là check-in/check-out → enqueue offline.
-    if (offlineMatch) {
+    // Không cho tạo booking/phòng mới khi backend không xác nhận được xung đột.
+    // Chỉ check-in/check-out mới an toàn để lưu hàng đợi offline.
+    if (offlineMatch && (offlineMatch.kind === 'check-in' || offlineMatch.kind === 'check-out')) {
       return queueMutation<T>(endpoint, method, options.body as string | undefined, offlineMatch);
     }
     return { data: null, error: new Error(friendlyNetworkMessage(error)) };
