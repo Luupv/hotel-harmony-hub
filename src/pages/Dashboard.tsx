@@ -37,6 +37,7 @@ import {
   Check,
   XCircle,
   Plus,
+  AlertTriangle,
 } from 'lucide-react';
 import { formatCurrency, formatDate, bookingStatusLabels } from '@/lib/constants';
 import { useToast } from '@/hooks/use-toast';
