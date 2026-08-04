@@ -145,6 +145,8 @@ const App = () => {
                     <Route path="/audit-logs" element={<RequireAdmin><AuditLogs /></RequireAdmin>} />
                     <Route path="/ota-bookings" element={<OTABookings />} />
                     <Route path="/room-status" element={<RoomStatus />} />
+                    <Route path="/housekeeping-report" element={<RequireAdmin><HousekeepingReport /></RequireAdmin>} />
+
 
 
                   </Route>
