@@ -628,6 +628,7 @@ async function earlyCheckout(req, res) {
 
     await conn.commit();
     await createTasksForBooking(id);
+    await syncAssignmentsForBooking(id, newCheckOutDate);
     triggerCalendarBackup();
     res.json({ message: 'Trả phòng thành công', totalAmount: total });
   } catch (error) {
