@@ -16,6 +16,7 @@ import { ChevronLeft, ChevronRight, BedDouble, CheckCircle2, XCircle, X, Lock } 
 import { cn } from '@/lib/utils';
 import { formatDate } from '@/lib/constants';
 import { formatLocalDateString } from '@/lib/pricing';
+import { addOneDay, bookingBlocksCalendarNight } from '@/lib/calendarAvailability';
 
 
 interface RoomType {
@@ -49,14 +50,6 @@ interface ExternalBookingInfo {
   check_in_date: string;
   check_out_date: string;
 }
-
-const timePart = (value: string | null | undefined, fallback: string) =>
-  value ? String(value).slice(0, 5) : fallback;
-
-const addOneDay = (dateStr: string) => {
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return formatLocalDateString(new Date(year, month - 1, day + 1));
-};
 
 interface DayData {
   date: Date;
@@ -161,9 +154,7 @@ export default function CalendarPage() {
         const stayEnd = `${nextDateStr} 11:00`;
         const dayBookingIds = new Set<string>();
         bookings.forEach((b) => {
-          const bookingStart = `${b.check_in_date} ${timePart(b.check_in_time, '14:00')}`;
-          const bookingEnd = `${b.check_out_date} ${timePart(b.check_out_time, '11:00')}`;
-          if (bookingStart < stayEnd && bookingEnd > stayStart) {
+          if (bookingBlocksCalendarNight(b, dateStr)) {
             dayBookingIds.add(b.id);
           }
         });
