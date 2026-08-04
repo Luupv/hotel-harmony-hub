@@ -174,6 +174,12 @@ async function startServer() {
     console.log('🔄 iCal auto-sync enabled (every 5 minutes)');
     // Run first sync after 30 seconds
     setTimeout(autoSyncIcal, 30 * 1000);
+    try {
+      await ensureHousekeepingSchema();
+      console.log('🧹 Housekeeping schema sẵn sàng');
+    } catch (err) {
+      console.error('⚠️ Không khởi tạo được bảng buồng phòng:', err.message || err);
+    }
 
     try {
       await ensureSettingsTable();
