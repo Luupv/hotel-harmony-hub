@@ -66,6 +66,10 @@ export default function CalendarPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedDates, setSelectedDates] = useState<Date[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [allRooms, setAllRooms] = useState<Room[]>([]);
+  const [isBlockOpen, setIsBlockOpen] = useState(false);
+  const [blockRoomIds, setBlockRoomIds] = useState<string[]>([]);
+  const [isBlocking, setIsBlocking] = useState(false);
 
   const vietnameseMonths = [
     'Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6',
