@@ -57,9 +57,12 @@ router.post('/sync/:id', requireAdmin, [
   validate
 ], icalController.syncOne);
 
-// GET /api/ical/external-bookings?roomId=...
+// GET /api/ical/holiday-locks - xem trước các mốc lễ đang khóa trên OTA
+router.get('/holiday-locks', icalController.getHolidayLocks);
+
 // GET /api/ical/external-bookings?roomId=...
 router.get('/external-bookings', icalController.getExternalBookings);
+
 
 // POST /api/ical/external-bookings/:id/attach - convert OTA block to editable booking
 // Bug #2 fix: đây là hành động ghi (INSERT vào bookings) nên phải chặn viewer/collaborator.
