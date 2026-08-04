@@ -44,7 +44,7 @@ import { useCheckInOutReminder } from '@/hooks/useCheckInOutReminder';
 import { cn } from '@/lib/utils';
 import { OtaBadge } from '@/components/OtaBadge';
 import { computeRoomSuggestions, type SuggestBooking, type SuggestRoom } from '@/lib/roomSuggestions';
-import { bookingBlocksCalendarNight } from '@/lib/calendarAvailability';
+import { bookingBlocksCalendarNight, isLateCheckOutOnDate, checkOutTimeOf } from '@/lib/calendarAvailability';
 import { Sparkles } from 'lucide-react';
 
 
@@ -90,9 +90,16 @@ interface RoomBookingInfo {
 
 
 
+interface LateCheckOutInfo {
+  guestName: string;
+  date: string;
+  time: string;
+}
+
 interface RoomAvailability extends Room {
   isBooked: boolean;
   isPastBooking?: boolean;
+  lateCheckOuts?: LateCheckOutInfo[];
   bookings: RoomBookingInfo[]; // All bookings for this room in the selected period
 }
 
@@ -313,6 +320,20 @@ export default function Dashboard() {
 
 
 
+        // Trả phòng trễ (sau 11:00) trong các đêm đang chọn → cảnh báo riêng
+        const lateCheckOuts: LateCheckOutInfo[] = [];
+        [...activeBookings, ...pastBookings].forEach(({ booking: b }) => {
+          dateStrings.forEach((dateStr) => {
+            if (isLateCheckOutOnDate(b, dateStr)) {
+              lateCheckOuts.push({
+                guestName: b.guest_name || 'Khách',
+                date: dateStr,
+                time: checkOutTimeOf(b),
+              });
+            }
+          });
+        });
+
         return {
           id: room.id,
           room_number: room.room_number,
@@ -321,6 +342,7 @@ export default function Dashboard() {
           status: room.status,
           isBooked: activeBookings.length > 0,
           isPastBooking: pastBookings.length > 0 && activeBookings.length === 0,
+          lateCheckOuts,
           bookings: allRoomBookings,
         };
       });
@@ -470,6 +492,7 @@ export default function Dashboard() {
   const bookedRoomsCount = roomAvailability.filter(r => r.isBooked).length;
   const pastBookedRoomsCount = roomAvailability.filter(r => r.isPastBooking && !r.isBooked).length;
   const maintenanceRoomsCount = roomAvailability.filter(r => r.status === 'maintenance').length;
+  const lateCheckOutRoomsCount = roomAvailability.filter(r => (r.lateCheckOuts?.length || 0) > 0).length;
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -695,6 +718,7 @@ export default function Dashboard() {
               <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-green-500"></div><span>Trống ({availableRoomsCount})</span></div>
               <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-red-500"></div><span>Đã đặt ({bookedRoomsCount})</span></div>
               {pastBookedRoomsCount > 0 && <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-blue-400"></div><span>Đã trả ({pastBookedRoomsCount})</span></div>}
+              {lateCheckOutRoomsCount > 0 && <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-amber-500"></div><span>Trả trễ ({lateCheckOutRoomsCount})</span></div>}
               {maintenanceRoomsCount > 0 && <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-gray-400"></div><span>Bảo trì ({maintenanceRoomsCount})</span></div>}
             </div>
           </CardHeader>
@@ -708,12 +732,18 @@ export default function Dashboard() {
                 {roomAvailability.map((room) => {
                   const hasMultipleBookings = room.bookings.length > 1;
                   const hasLocked = room.bookings.some(b => Number(b.roomLocked) === 1);
+                  const lateOuts = room.lateCheckOuts || [];
+                  const hasLateCheckOut = lateOuts.length > 0 && room.status !== 'maintenance';
+                  const lateTitle = lateOuts
+                    .map(l => `Trả trễ ${l.time} ngày ${l.date.split('-').reverse().join('/')} (${l.guestName})`)
+                    .join(' • ');
                   
                   return (
                     <div 
                       key={room.id} 
                       className={cn("p-2 md:p-3 rounded-lg border-2 transition-colors cursor-pointer hover:shadow-md",
                         room.status === 'maintenance' ? "border-gray-300 bg-gray-100 dark:bg-gray-800" :
+                        hasLateCheckOut ? "border-amber-400 bg-amber-50 dark:bg-amber-950" :
                         room.isBooked ? "border-red-300 bg-red-50 dark:bg-red-950" :
                         room.isPastBooking ? "border-blue-300 bg-blue-50 dark:bg-blue-950" :
                         "border-green-300 bg-green-50 dark:bg-green-950"
@@ -734,6 +764,7 @@ export default function Dashboard() {
                             </Badge>
                           )}
                           {room.status === 'maintenance' ? <XCircle className="h-4 w-4 text-gray-500" /> :
+                           hasLateCheckOut ? <AlertTriangle className="h-4 w-4 text-amber-600" /> :
                            room.isBooked ? <XCircle className="h-4 w-4 text-red-500" /> :
                            room.isPastBooking ? <Check className="h-4 w-4 text-blue-500" /> :
                            <Check className="h-4 w-4 text-green-500" />}
@@ -741,6 +772,16 @@ export default function Dashboard() {
                       </div>
 
                       <p className="text-xs text-muted-foreground truncate">{room.room_type_name || 'Chưa phân loại'}</p>
+
+                      {hasLateCheckOut && (
+                        <div title={lateTitle} className="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-400 flex items-start gap-1">
+                          <AlertTriangle className="h-3 w-3 mt-[1px] shrink-0" />
+                          <span className="truncate">
+                            Trả trễ {lateOuts[0].time} ngày {lateOuts[0].date.split('-').reverse().join('/')}
+                            {lateOuts.length > 1 ? ` +${lateOuts.length - 1}` : ''}
+                          </span>
+                        </div>
+                      )}
                       
                       {/* Show bookings summary */}
                       {room.bookings.length > 0 && (
