@@ -19,6 +19,8 @@ export interface SuggestBooking {
   check_in_date: string;
   check_out_date: string;
   status: string;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
   additional_room_ids?: string[];
 }
 
@@ -58,11 +60,19 @@ function roomAvailable(
   roomId: string,
   from: string,
   to: string,
-  bookings: SuggestBooking[]
+  bookings: SuggestBooking[],
+  fromTime = '14:00',
+  toTime = '11:00'
 ): boolean {
   if (from >= to) return false;
+  const requestedStart = `${from} ${hhmm(fromTime, '14:00')}`;
+  const requestedEnd = `${to} ${hhmm(toTime, '11:00')}`;
   return !roomBookings(roomId, bookings).some(
-    (b) => from < b.check_out_date && to > b.check_in_date
+    (b) => {
+      const bookedStart = `${b.check_in_date} ${hhmm(b.check_in_time, '14:00')}`;
+      const bookedEnd = `${b.check_out_date} ${hhmm(b.check_out_time, '11:00')}`;
+      return requestedStart < bookedEnd && requestedEnd > bookedStart;
+    }
   );
 }
 
@@ -130,7 +140,7 @@ export function computeRoomSuggestions(
   bookings: SuggestBooking[],
   checkIn: string,
   checkOut: string,
-  opts: { excludeRoomIds?: string[]; maxCombos?: number } = {}
+  opts: { excludeRoomIds?: string[]; maxCombos?: number; checkInTime?: string; checkOutTime?: string } = {}
 ): { singles: SuggestRoom[]; rankedSingles: RankedSingle[]; combos: RoomCombo[] } {
   if (!checkIn || !checkOut || checkIn >= checkOut) {
     return { singles: [], rankedSingles: [], combos: [] };
@@ -139,7 +149,7 @@ export function computeRoomSuggestions(
   const candidates = rooms.filter((r) => !exclude.has(r.id));
 
   const availableSingles = candidates.filter((r) =>
-    roomAvailable(r.id, checkIn, checkOut, bookings)
+    roomAvailable(r.id, checkIn, checkOut, bookings, opts.checkInTime, opts.checkOutTime)
   );
 
   // Xếp hạng: gap thấp = tốt hơn (điểm phạt càng nhỏ càng tối ưu)
@@ -167,10 +177,10 @@ export function computeRoomSuggestions(
 
   for (const rA of candidates) {
     for (const split of splits) {
-      if (!roomAvailable(rA.id, checkIn, split, bookings)) continue;
+      if (!roomAvailable(rA.id, checkIn, split, bookings, opts.checkInTime, '11:00')) continue;
       for (const rB of candidates) {
         if (rB.id === rA.id) continue;
-        if (!roomAvailable(rB.id, split, checkOut, bookings)) continue;
+        if (!roomAvailable(rB.id, split, checkOut, bookings, '14:00', opts.checkOutTime)) continue;
         const key = `${rA.id}|${rB.id}|${split}`;
         if (seen.has(key)) continue;
         seen.add(key);

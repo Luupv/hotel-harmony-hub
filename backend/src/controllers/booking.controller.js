@@ -53,7 +53,10 @@ function sanitizeSurchargeForRestrictedRole(surcharge, user) {
 
 // ============ Conflict check helper (transactional, includes OTA) ============
 // Uses FOR UPDATE to serialize conflicting booking attempts.
-async function checkRoomConflictInTx(conn, roomId, checkIn, checkOut, excludeBookingId) {
+async function checkRoomConflictInTx(
+  conn, roomId, checkIn, checkOut, excludeBookingId,
+  checkInTime = '14:00:00', checkOutTime = '11:00:00'
+) {
   // Fix race condition: khi chưa có booking nào trùng lịch, `SELECT ... FOR UPDATE`
   // trên bookings/booking_rooms KHÔNG lock được row nào (không có phantom-row lock),
   // nên 2 request tạo booking song song có thể cùng thấy "không conflict" và cùng INSERT.
@@ -61,25 +64,27 @@ async function checkRoomConflictInTx(conn, roomId, checkIn, checkOut, excludeBoo
   await conn.execute('SELECT id FROM rooms WHERE id = ? FOR UPDATE', [roomId]);
 
   // Primary room in bookings
-  const p1 = [roomId, checkOut, checkIn];
+  const requestedStart = `${checkIn} ${checkInTime}`;
+  const requestedEnd = `${checkOut} ${checkOutTime}`;
+  const p1 = [roomId, requestedEnd, requestedStart];
   let sql1 = `SELECT b.id, b.guest_name FROM bookings b
               WHERE b.room_id = ?
               AND b.status NOT IN ('cancelled', 'checked_out')
-              AND b.check_in_date < ?
-              AND b.check_out_date > ?`;
+              AND CONCAT(b.check_in_date, ' ', COALESCE(b.check_in_time, '14:00:00')) < ?
+              AND CONCAT(b.check_out_date, ' ', COALESCE(b.check_out_time, '11:00:00')) > ?`;
   if (excludeBookingId) { sql1 += ' AND b.id != ?'; p1.push(excludeBookingId); }
   sql1 += ' FOR UPDATE';
   const [r1] = await conn.execute(sql1, p1);
   if (r1.length) return { conflict: true, guestName: r1[0].guest_name, source: 'internal' };
 
   // Additional rooms in booking_rooms
-  const p2 = [roomId, checkOut, checkIn];
+  const p2 = [roomId, requestedEnd, requestedStart];
   let sql2 = `SELECT b.id, b.guest_name FROM booking_rooms br
               INNER JOIN bookings b ON br.booking_id = b.id
               WHERE br.room_id = ?
               AND b.status NOT IN ('cancelled', 'checked_out')
-              AND b.check_in_date < ?
-              AND b.check_out_date > ?`;
+              AND CONCAT(b.check_in_date, ' ', COALESCE(b.check_in_time, '14:00:00')) < ?
+              AND CONCAT(b.check_out_date, ' ', COALESCE(b.check_out_time, '11:00:00')) > ?`;
   if (excludeBookingId) { sql2 += ' AND b.id != ?'; p2.push(excludeBookingId); }
   sql2 += ' FOR UPDATE';
   const [r2] = await conn.execute(sql2, p2);
@@ -200,7 +205,7 @@ async function create(req, res) {
     await conn.beginTransaction();
 
     if (roomId) {
-      const conflict = await checkRoomConflictInTx(conn, roomId, checkInDate, checkOutDate);
+      const conflict = await checkRoomConflictInTx(conn, roomId, checkInDate, checkOutDate, null, ciTime, coTime);
       if (conflict.conflict) {
         await conn.rollback();
         return res.status(400).json({
@@ -384,6 +389,8 @@ async function update(req, res) {
     const newRoomId = newVals.room_id !== undefined ? newVals.room_id : cur.room_id;
     const newCheckIn = newVals.check_in_date || formatDateString(cur.check_in_date);
     const newCheckOut = newVals.check_out_date || formatDateString(cur.check_out_date);
+    const newCheckInTime = newVals.check_in_time || cur.check_in_time || '14:00:00';
+    const newCheckOutTime = newVals.check_out_time || cur.check_out_time || '11:00:00';
     const newStatus = newVals.status || cur.status;
 
     if (newCheckOut <= newCheckIn) {
@@ -395,10 +402,13 @@ async function update(req, res) {
     const datesChanged =
       (newVals.check_in_date && newVals.check_in_date !== formatDateString(cur.check_in_date)) ||
       (newVals.check_out_date && newVals.check_out_date !== formatDateString(cur.check_out_date));
+    const timesChanged =
+      (newVals.check_in_time && newVals.check_in_time !== cur.check_in_time) ||
+      (newVals.check_out_time && newVals.check_out_time !== cur.check_out_time);
 
     // Server-side conflict check when room or dates change (skip if booking is closed/cancelled)
-    if (newRoomId && (roomChanged || datesChanged) && !['cancelled', 'checked_out'].includes(newStatus)) {
-      const conflict = await checkRoomConflictInTx(conn, newRoomId, newCheckIn, newCheckOut, id);
+    if (newRoomId && (roomChanged || datesChanged || timesChanged) && !['cancelled', 'checked_out'].includes(newStatus)) {
+      const conflict = await checkRoomConflictInTx(conn, newRoomId, newCheckIn, newCheckOut, id, newCheckInTime, newCheckOutTime);
       if (conflict.conflict) {
         await conn.rollback();
         return res.status(400).json({
@@ -408,13 +418,13 @@ async function update(req, res) {
         });
       }
       // If dates changed, also validate additional rooms still fit
-      if (datesChanged) {
+      if (datesChanged || timesChanged) {
         const [addRooms] = await conn.execute(
           'SELECT br.room_id, r.room_number FROM booking_rooms br LEFT JOIN rooms r ON br.room_id = r.id WHERE br.booking_id = ?',
           [id]
         );
         for (const ar of addRooms) {
-          const c = await checkRoomConflictInTx(conn, ar.room_id, newCheckIn, newCheckOut, id);
+          const c = await checkRoomConflictInTx(conn, ar.room_id, newCheckIn, newCheckOut, id, newCheckInTime, newCheckOutTime);
           if (c.conflict) {
             await conn.rollback();
             return res.status(400).json({
@@ -817,20 +827,21 @@ async function addRoom(req, res) {
     await conn.beginTransaction();
 
     const [bookingRes] = await conn.execute(
-      'SELECT check_in_date, check_out_date, status FROM bookings WHERE id = ? FOR UPDATE', [bookingId]
+      'SELECT check_in_date, check_out_date, check_in_time, check_out_time, status FROM bookings WHERE id = ? FOR UPDATE', [bookingId]
     );
     if (bookingRes.length === 0) {
       await conn.rollback();
       return res.status(404).json({ error: 'Không tìm thấy booking' });
     }
-    const { check_in_date, check_out_date, status } = bookingRes[0];
+    const { check_in_date, check_out_date, check_in_time, check_out_time, status } = bookingRes[0];
     if (['cancelled', 'checked_out'].includes(status)) {
       await conn.rollback();
       return res.status(400).json({ error: 'Không thể thêm phòng cho booking đã đóng' });
     }
 
     const conflict = await checkRoomConflictInTx(
-      conn, roomId, formatDateString(check_in_date), formatDateString(check_out_date), bookingId
+      conn, roomId, formatDateString(check_in_date), formatDateString(check_out_date), bookingId,
+      check_in_time || '14:00:00', check_out_time || '11:00:00'
     );
     if (conflict.conflict) {
       await conn.rollback();
