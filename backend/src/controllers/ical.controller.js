@@ -271,11 +271,11 @@ async function exportRoomCalendar(req, res) {
     // Get active bookings for this room (only future/current - check_out >= today)
     // Gồm cả phòng chính (bookings.room_id) và phòng phụ (booking_rooms.room_id)
     const bookings = await query(
-      `SELECT DISTINCT b.id, b.guest_name, b.check_in_date, b.check_out_date
+      `SELECT DISTINCT b.id, b.guest_name, b.check_in_date, b.check_out_date, b.check_in_time, b.check_out_time
        FROM bookings b
        WHERE b.room_id = ? AND b.status NOT IN ('cancelled', 'checked_out') AND b.check_out_date >= CURDATE()
        UNION
-       SELECT DISTINCT b.id, b.guest_name, b.check_in_date, b.check_out_date
+       SELECT DISTINCT b.id, b.guest_name, b.check_in_date, b.check_out_date, b.check_in_time, b.check_out_time
        FROM booking_rooms br
        INNER JOIN bookings b ON br.booking_id = b.id
        WHERE br.room_id = ? AND b.status NOT IN ('cancelled', 'checked_out') AND b.check_out_date >= CURDATE()
