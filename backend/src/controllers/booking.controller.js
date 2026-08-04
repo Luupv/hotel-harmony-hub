@@ -227,9 +227,10 @@ async function create(req, res) {
 
     await conn.execute(
       `INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date,
+       check_in_time, check_out_time,
        room_price, deposit, total_amount, notes, created_by, room_locked, linked_booking_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, roomId || null, guestName, guestPhone, checkInDate, checkOutDate,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, roomId || null, guestName, guestPhone, checkInDate, checkOutDate, ciTime, coTime,
        roomPrice || 0, deposit || 0, totalAmount, notes || null, req.user.id, lockedFlag, linkedId]
     );
 
@@ -237,6 +238,7 @@ async function create(req, res) {
     res.status(201).json({
       id, room_id: roomId || null, guest_name: guestName, guest_phone: guestPhone,
       check_in_date: checkInDate, check_out_date: checkOutDate,
+      check_in_time: ciTime, check_out_time: coTime,
       room_price: roomPrice || 0, deposit: deposit || 0, total_amount: totalAmount,
       status: 'pending', notes: notes || null, room_locked: lockedFlag, linked_booking_id: linkedId
     });
