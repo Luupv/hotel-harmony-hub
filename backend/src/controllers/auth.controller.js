@@ -48,9 +48,10 @@ async function login(req, res) {
         is_active: user.is_active,
         isActive: user.is_active === 1,
         isAdmin: user.role === 'admin',
-        isReadOnly: user.role === 'viewer' || user.role === 'collaborator',
+        isReadOnly: user.role === 'viewer' || user.role === 'collaborator' || user.role === 'housekeeping',
         isViewer: user.role === 'viewer',
-        isCollaborator: user.role === 'collaborator'
+        isCollaborator: user.role === 'collaborator',
+        isHousekeeping: user.role === 'housekeeping'
       }
     });
   } catch (error) {

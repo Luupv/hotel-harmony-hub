@@ -106,4 +106,5 @@ export const roleLabels: Record<string, string> = {
   staff: 'Nhân viên',
   viewer: 'Chỉ xem toàn bộ',
   collaborator: 'Cộng tác viên',
+  housekeeping: 'Buồng phòng',
 };
