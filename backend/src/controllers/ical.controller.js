@@ -824,5 +824,7 @@ module.exports = {
   recordSyncError,
   ensureSyncStatusColumns,
   getExternalBookings,
+  getHolidayLocks,
+  buildHolidayLocks,
   attachBookingToExternal,
 };
