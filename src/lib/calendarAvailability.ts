@@ -30,3 +30,20 @@ export function bookingBlocksCalendarNight(booking: CalendarStay, dateStr: strin
   const bookingEnd = `${datePart(booking.check_out_date)} ${timePart(booking.check_out_time, '11:00')}`;
   return bookingStart < stayEnd && bookingEnd > stayStart;
 }
+/** Giờ trả phòng tiêu chuẩn. Sau mốc này coi là "trả trễ". */
+export const STANDARD_CHECK_OUT = '11:00';
+
+const hhmmOf = (value: unknown, fallback: string) => timePart(value, fallback);
+
+/**
+ * Booking có trả phòng trễ (sau 11:00) đúng vào ngày `dateStr` không?
+ * Đêm dateStr → dateStr+1 vì thế bị chiếm một phần dù khách đã rời trong ngày.
+ */
+export function isLateCheckOutOnDate(booking: CalendarStay, dateStr: string) {
+  if (datePart(booking.check_out_date) !== dateStr) return false;
+  return hhmmOf(booking.check_out_time, STANDARD_CHECK_OUT) > STANDARD_CHECK_OUT;
+}
+
+export function checkOutTimeOf(booking: CalendarStay) {
+  return hhmmOf(booking.check_out_time, STANDARD_CHECK_OUT);
+}
