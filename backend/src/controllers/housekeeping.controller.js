@@ -96,6 +96,140 @@ async function ensureHousekeepingSchema() {
   return schemaReady;
 }
 
+const DEFAULT_RATES = { single: 35000, double: 45000 };
+
+function guessKind(name = '') {
+  const n = String(name).toLowerCase();
+  return /đôi|doi|double|twin|family|gia đình|vip|3|4/.test(n) ? 'double' : 'single';
+}
+
+/** Đảm bảo mỗi loại phòng đều có 1 dòng giá dọn phòng (mặc định đơn 35k / đôi 45k). */
+async function ensureRateRows() {
+  await ensureHousekeepingSchema();
+  const types = await query('SELECT id, name FROM room_types');
+  const existing = await query('SELECT room_type_id FROM housekeeping_rates');
+  const have = new Set(existing.map((r) => r.room_type_id));
+  for (const t of types) {
+    if (have.has(t.id)) continue;
+    const kind = guessKind(t.name);
+    await query(
+      'INSERT IGNORE INTO housekeeping_rates (room_type_id, kind, price) VALUES (?, ?, ?)',
+      [t.id, kind, DEFAULT_RATES[kind]]
+    );
+  }
+}
+
+// GET /api/housekeeping/rates — admin xem bảng giá dọn phòng
+const getRates = asyncHandler(async (req, res) => {
+  await ensureRateRows();
+  const rows = await query(
+    `SELECT rt.id AS roomTypeId, rt.name AS roomTypeName,
+            COALESCE(hr.kind, 'single') AS kind,
+            COALESCE(hr.price, 35000) AS price
+     FROM room_types rt
+     LEFT JOIN housekeeping_rates hr ON hr.room_type_id = rt.id COLLATE utf8mb4_unicode_ci
+     ORDER BY rt.name ASC`
+  );
+  res.json({
+    defaults: DEFAULT_RATES,
+    rates: rows.map((r) => ({ ...r, price: Number(r.price) })),
+  });
+});
+
+// PUT /api/housekeeping/rates/:roomTypeId — admin sửa giá / loại
+const updateRate = asyncHandler(async (req, res) => {
+  await ensureRateRows();
+  const { roomTypeId } = req.params;
+  const { price, kind } = req.body || {};
+
+  const types = await query('SELECT id, name FROM room_types WHERE id = ?', [roomTypeId]);
+  if (types.length === 0) throw new ApiError(404, 'Không tìm thấy loại phòng');
+
+  const nextKind = kind === 'double' || kind === 'single' ? kind : guessKind(types[0].name);
+  const nextPrice = Number(price);
+  if (!Number.isFinite(nextPrice) || nextPrice < 0) {
+    throw new ApiError(400, 'Giá dọn phòng không hợp lệ');
+  }
+
+  await query(
+    `INSERT INTO housekeeping_rates (room_type_id, kind, price) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE kind = VALUES(kind), price = VALUES(price)`,
+    [roomTypeId, nextKind, nextPrice]
+  );
+
+  res.json({ message: 'Đã cập nhật giá dịch vụ dọn phòng' });
+});
+
+// GET /api/housekeeping/report?year=YYYY&month=YYYY-MM — admin xem doanh thu dịch vụ dọn phòng
+const getRateReport = asyncHandler(async (req, res) => {
+  await ensureRateRows();
+
+  const today = getVietnamToday();
+  const year = /^\d{4}$/.test(String(req.query.year || ''))
+    ? String(req.query.year)
+    : today.slice(0, 4);
+  const month = /^\d{4}-\d{2}$/.test(String(req.query.month || ''))
+    ? String(req.query.month)
+    : `${year}-${today.slice(5, 7)}`;
+
+  const base = `
+    FROM housekeeping_tasks t
+    JOIN rooms r ON r.id = t.room_id COLLATE utf8mb4_unicode_ci
+    LEFT JOIN housekeeping_rates hr ON hr.room_type_id = r.room_type_id COLLATE utf8mb4_unicode_ci
+    WHERE t.status = 'clean' AND t.cleaned_at IS NOT NULL`;
+
+  // Tổng theo từng tháng trong năm
+  const monthly = await query(
+    `SELECT DATE_FORMAT(t.cleaned_at, '%Y-%m') AS month,
+            COUNT(*) AS count,
+            SUM(COALESCE(hr.price, 35000)) AS total
+     ${base} AND YEAR(t.cleaned_at) = ?
+     GROUP BY month ORDER BY month ASC`,
+    [year]
+  );
+
+  // Chi tiết tháng đang chọn: theo nhân viên
+  const byStaff = await query(
+    `SELECT COALESCE(t.cleaned_by_name, 'Không rõ') AS name,
+            COUNT(*) AS count,
+            SUM(COALESCE(hr.price, 35000)) AS total
+     ${base} AND DATE_FORMAT(t.cleaned_at, '%Y-%m') = ?
+     GROUP BY name ORDER BY total DESC`,
+    [month]
+  );
+
+  // Chi tiết tháng đang chọn: theo loại phòng
+  const byType = await query(
+    `SELECT COALESCE(rt.name, 'Chưa gán loại') AS roomTypeName,
+            COALESCE(hr.kind, 'single') AS kind,
+            COALESCE(hr.price, 35000) AS price,
+            COUNT(*) AS count,
+            SUM(COALESCE(hr.price, 35000)) AS total
+     ${base} AND DATE_FORMAT(t.cleaned_at, '%Y-%m') = ?
+     LEFT JOIN room_types rt ON rt.id = r.room_type_id COLLATE utf8mb4_unicode_ci
+     GROUP BY roomTypeName, kind, price`,
+    [month]
+  );
+
+  const num = (rows) =>
+    rows.map((r) => ({ ...r, count: Number(r.count), total: Number(r.total || 0) }));
+
+  const monthlyRows = num(monthly);
+  const staffRows = num(byStaff);
+
+  res.json({
+    year,
+    month,
+    monthly: monthlyRows,
+    monthTotal: staffRows.reduce((s, r) => s + r.total, 0),
+    monthCount: staffRows.reduce((s, r) => s + r.count, 0),
+    yearTotal: monthlyRows.reduce((s, r) => s + r.total, 0),
+    byStaff: staffRows,
+    byType: num(byType).map((r) => ({ ...r, price: Number(r.price) })),
+  });
+});
+
+
 /**
  * Tạo task dọn phòng khi khách check-out.
  * Gọi được cả trong transaction (truyền conn) lẫn ngoài.
