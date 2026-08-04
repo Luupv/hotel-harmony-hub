@@ -572,6 +572,11 @@ export const icalApi = {
 // ============ Housekeeping API ============
 export const housekeepingApi = {
   getAll: () => apiRequest<any[]>('/housekeeping'),
+  getUpcoming: (date?: string) =>
+    apiRequest<{ date: string; rooms: any[] }>(
+      `/housekeeping/upcoming${date ? `?date=${date}` : ''}`
+    ),
+
   markClean: (roomId: string, note?: string) =>
     apiRequest<{ message: string }>(`/housekeeping/rooms/${roomId}/clean`, {
       method: 'POST',
