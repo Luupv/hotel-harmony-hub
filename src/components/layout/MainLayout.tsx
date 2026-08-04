@@ -21,6 +21,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/ical-sync': 'iCal Sync',
   '/room-optimization': 'Tối ưu phòng',
   '/audit-logs': 'Nhật ký thao tác',
+  '/room-status': 'Tình trạng phòng',
 };
 
 function LoadingScreen() {
@@ -35,7 +36,7 @@ function LoadingScreen() {
 }
 
 export function MainLayout() {
-  const { user, isLoading, profile } = useAuth();
+  const { user, isLoading, profile, isHousekeeping } = useAuth();
   const location = useLocation();
 
   const pageTitle = useMemo(() => {
@@ -48,6 +49,11 @@ export function MainLayout() {
   if (isLoading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
   if (!profile) return <LoadingScreen />;
+
+  // Tài khoản buồng phòng chỉ được vào trang Tình trạng phòng
+  if (isHousekeeping && location.pathname !== '/room-status') {
+    return <Navigate to="/room-status" replace />;
+  }
 
   if (profile.is_active === false) {
     return (

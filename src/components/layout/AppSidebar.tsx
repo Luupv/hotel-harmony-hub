@@ -15,6 +15,7 @@ import {
   Bell,
   Sparkles,
   ScrollText,
+  BedSingle,
 } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useAuth } from '@/contexts/AuthContext';
@@ -44,6 +45,7 @@ const mainNavItems = [
   { title: 'Xe máy', url: '/motorbikes', icon: Bike },
   { title: 'Booking', url: '/bookings', icon: ClipboardList },
   { title: 'Booking OTA', url: '/ota-bookings', icon: Bell },
+  { title: 'Tình trạng phòng', url: '/room-status', icon: BedSingle },
 ];
 
 const adminNavItems = [
@@ -59,7 +61,7 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === 'collapsed';
   const location = useLocation();
-  const { profile, isAdmin, signOut } = useAuth();
+  const { profile, isAdmin, isHousekeeping, signOut } = useAuth();
 
   const isActive = (path: string) => location.pathname === path;
 
@@ -124,7 +126,10 @@ export function AppSidebar() {
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {mainNavItems.map(renderItem)}
+              {(isHousekeeping
+                ? mainNavItems.filter((i) => i.url === '/room-status')
+                : mainNavItems
+              ).map(renderItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

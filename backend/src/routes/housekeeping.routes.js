@@ -1,0 +1,34 @@
+const express = require('express');
+const { param, body } = require('express-validator');
+const ctrl = require('../controllers/housekeeping.controller');
+const { validate } = require('../middleware/validate.middleware');
+const { authenticate } = require('../middleware/auth.middleware');
+
+const router = express.Router();
+
+router.use(authenticate);
+
+// Ai được thao tác buồng phòng: admin, staff, housekeeping
+function requireHousekeepingAccess(req, res, next) {
+  const role = req.user?.role;
+  if (!['admin', 'staff', 'housekeeping'].includes(role)) {
+    return res.status(403).json({ error: 'Bạn không có quyền cập nhật tình trạng phòng' });
+  }
+  next();
+}
+
+router.get('/', ctrl.getRoomStatus);
+
+router.post('/rooms/:roomId/clean', requireHousekeepingAccess, [
+  param('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
+  body('note').optional({ nullable: true }).trim(),
+  validate
+], ctrl.markClean);
+
+router.post('/rooms/:roomId/dirty', requireHousekeepingAccess, [
+  param('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
+  body('note').optional({ nullable: true }).trim(),
+  validate
+], ctrl.markDirty);
+
+module.exports = router;

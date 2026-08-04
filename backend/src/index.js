@@ -26,8 +26,10 @@ const icalRoutes = require('./routes/ical.routes');
 const sheetWebhookRoutes = require('./routes/webhook.routes');
 const auditRoutes = require('./routes/audit.routes');
 const optimizationRoutes = require('./routes/optimization.routes');
+const housekeepingRoutes = require('./routes/housekeeping.routes');
 const { auditLogger } = require('./middleware/audit.middleware');
 const { scheduleWebhookSync, ensureSettingsTable } = require('./controllers/webhook.controller');
+const { ensureHousekeepingSchema } = require('./controllers/housekeeping.controller');
 
 
 const app = express();
@@ -78,6 +80,7 @@ app.use('/api/ical', icalRoutes);
 app.use('/api/sheet-webhook', sheetWebhookRoutes);
 app.use('/api/audit-logs', auditRoutes);
 app.use('/api/optimization', optimizationRoutes);
+app.use('/api/housekeeping', housekeepingRoutes);
 
 // 404 Handler
 app.use((req, res) => {
@@ -171,6 +174,12 @@ async function startServer() {
     console.log('🔄 iCal auto-sync enabled (every 5 minutes)');
     // Run first sync after 30 seconds
     setTimeout(autoSyncIcal, 30 * 1000);
+    try {
+      await ensureHousekeepingSchema();
+      console.log('🧹 Housekeeping schema sẵn sàng');
+    } catch (err) {
+      console.error('⚠️ Không khởi tạo được bảng buồng phòng:', err.message || err);
+    }
 
     try {
       await ensureSettingsTable();

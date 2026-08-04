@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { authApi, getToken, getStoredUser, isSelfHostConfigured } from '@/lib/db';
 import { SelfHostRequired } from '@/components/SelfHostRequired';
 
-type AppRole = 'admin' | 'staff' | 'viewer' | 'collaborator';
+type AppRole = 'admin' | 'staff' | 'viewer' | 'collaborator' | 'housekeeping';
 
 interface Profile {
   id: string;
@@ -25,6 +25,7 @@ interface AuthContextType {
   isLoading: boolean;
   isAdmin: boolean;
   isReadOnly: boolean;
+  isHousekeeping: boolean;
   canWrite: boolean;
   signIn: (username: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
@@ -123,7 +124,7 @@ function SelfHostedAuthProvider({ children }: { children: React.ReactNode }) {
     setRole(null);
   };
 
-  const isReadOnly = role === 'viewer' || role === 'collaborator';
+  const isReadOnly = role === 'viewer' || role === 'collaborator' || role === 'housekeeping';
   const value: AuthContextType = {
     user,
     profile,
@@ -131,6 +132,7 @@ function SelfHostedAuthProvider({ children }: { children: React.ReactNode }) {
     isLoading,
     isAdmin: role === 'admin',
     isReadOnly,
+    isHousekeeping: role === 'housekeeping',
     canWrite: role === 'admin' || role === 'staff',
     signIn,
     signOut,
