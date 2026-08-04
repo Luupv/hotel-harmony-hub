@@ -117,7 +117,8 @@ app.use((err, req, res, next) => {
 });
 
 // Auto-sync iCal sources every 5 minutes
-const { syncSource: syncIcalSource } = require('./controllers/ical.controller');
+const { syncSource: syncIcalSourceRaw, syncSourceWithRetry } = require('./controllers/ical.controller');
+const syncIcalSource = syncSourceWithRetry || syncIcalSourceRaw;
 // Import qua require lazy để tránh circular; hàm này ghi last_error vào DB.
 let _recordSyncError = null;
 function getRecordSyncError() {
