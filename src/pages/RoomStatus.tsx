@@ -25,18 +25,36 @@ interface RoomStatusItem {
   checkOutDate: string | null;
 }
 
+interface UpcomingRoom {
+  roomId: string;
+  roomNumber: string;
+  bookingId: string;
+  guestName: string | null;
+  checkOutDate: string;
+  bookingStatus: string;
+}
+
 export default function RoomStatus() {
   const { role } = useAuth();
   const canUpdate = role === 'admin' || role === 'staff' || role === 'housekeeping';
   const [rooms, setRooms] = useState<RoomStatusItem[]>([]);
+  const [upcoming, setUpcoming] = useState<UpcomingRoom[]>([]);
+  const [upcomingDate, setUpcomingDate] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const load = async () => {
     try {
-      const { data, error } = await housekeepingApi.getAll();
-      if (error) throw error;
-      setRooms(Array.isArray(data) ? (data as RoomStatusItem[]) : []);
+      const [statusRes, upcomingRes] = await Promise.all([
+        housekeepingApi.getAll(),
+        housekeepingApi.getUpcoming(),
+      ]);
+      if (statusRes.error) throw statusRes.error;
+      setRooms(Array.isArray(statusRes.data) ? (statusRes.data as RoomStatusItem[]) : []);
+      if (!upcomingRes.error && upcomingRes.data) {
+        setUpcoming((upcomingRes.data.rooms || []) as UpcomingRoom[]);
+        setUpcomingDate(upcomingRes.data.date || '');
+      }
     } catch (err: any) {
       toast.error(err?.message || 'Không tải được tình trạng phòng');
     } finally {
@@ -49,6 +67,7 @@ export default function RoomStatus() {
     const t = setInterval(load, 60_000);
     return () => clearInterval(t);
   }, []);
+
 
   const dirtyRooms = useMemo(() => rooms.filter((r) => r.status !== 'clean'), [rooms]);
   const cleanRooms = useMemo(() => rooms.filter((r) => r.status === 'clean'), [rooms]);
