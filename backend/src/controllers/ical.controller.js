@@ -134,8 +134,20 @@ function generateIcalFeed(roomNumber, bookings, roomId) {
   ];
 
   for (const b of bookings) {
-    const checkIn = formatDateToIcal(formatDateString(b.check_in_date));
-    const checkOut = formatDateToIcal(formatDateString(b.check_out_date));
+    // Giờ linh hoạt: nhận sớm trước 14:00 → chặn thêm đêm trước;
+    // trả trễ sau 11:00 → chặn thêm đêm sau (DTEND là exclusive).
+    const hhmm = (v, fallback) => {
+      if (!v) return fallback;
+      const m = String(v).match(/(\d{2}):(\d{2})/);
+      return m ? `${m[1]}:${m[2]}` : fallback;
+    };
+    let startDate = formatDateString(b.check_in_date);
+    let endDate = formatDateString(b.check_out_date);
+    if (hhmm(b.check_in_time, '14:00') < '14:00') startDate = addDays(startDate, -1);
+    if (hhmm(b.check_out_time, '11:00') > '11:00') endDate = addDays(endDate, 1);
+
+    const checkIn = formatDateToIcal(startDate);
+    const checkOut = formatDateToIcal(endDate);
     // Không lộ tên khách ra feed công khai — dùng label chung. Giữ nguyên nhãn khóa lễ.
     const isBlock = typeof b.guest_name === 'string' && b.guest_name.startsWith('🔒');
     const summary = isBlock ? b.guest_name : 'Đã đặt';
@@ -143,6 +155,7 @@ function generateIcalFeed(roomNumber, bookings, roomId) {
       'BEGIN:VEVENT',
       `DTSTART;VALUE=DATE:${checkIn}`,
       `DTEND;VALUE=DATE:${checkOut}`,
+
       `DTSTAMP:${now}`,
       `UID:${b.id}${roomId ? `-${roomId}` : ''}@thanhnhahouse`,
       `SUMMARY:${summary}`,
