@@ -377,6 +377,48 @@ export default function BookingNew() {
     fetchBookings();
   }, [formData.check_in_date, formData.check_out_date]);
 
+  // Realtime: mỗi khi đổi ngày HOẶC giờ nhận/trả → hỏi lại server danh sách phòng trống theo đúng giờ
+  useEffect(() => {
+    const { check_in_date, check_out_date, check_in_time, check_out_time } = formData;
+    if (!check_in_date || !check_out_date || check_in_date >= check_out_date) {
+      setServerAvailableIds(null);
+      return;
+    }
+    let cancelled = false;
+    setIsCheckingAvailability(true);
+    const timer = setTimeout(async () => {
+      try {
+        const { data, error } = await roomsData.getAvailable(
+          check_in_date,
+          check_out_date,
+          (check_in_time || DEFAULT_CHECK_IN_TIME).slice(0, 5),
+          (check_out_time || DEFAULT_CHECK_OUT_TIME).slice(0, 5)
+        );
+        if (cancelled) return;
+        if (error) {
+          setServerAvailableIds(null);
+        } else {
+          setServerAvailableIds(new Set(((data as Room[]) || []).map((r) => r.id)));
+        }
+      } catch {
+        if (!cancelled) setServerAvailableIds(null);
+      } finally {
+        if (!cancelled) setIsCheckingAvailability(false);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      setIsCheckingAvailability(false);
+    };
+  }, [
+    formData.check_in_date,
+    formData.check_out_date,
+    formData.check_in_time,
+    formData.check_out_time,
+  ]);
+
+
   // Add a room to selection
   const addRoomSelection = (roomId: string) => {
     const room = allRooms.find(r => r.id === roomId);
