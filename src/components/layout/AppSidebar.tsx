@@ -51,6 +51,8 @@ const mainNavItems = [
 const adminNavItems = [
   { title: 'Nhân viên', url: '/staff', icon: Users },
   { title: 'Báo cáo', url: '/reports', icon: BarChart3 },
+  { title: 'Dịch vụ dọn phòng', url: '/housekeeping-report', icon: Sparkles },
+
   { title: 'Cài đặt giá', url: '/price-settings', icon: Settings },
   { title: 'iCal Sync', url: '/ical-sync', icon: CalendarSync },
   { title: 'Tối ưu phòng', url: '/room-optimization', icon: Sparkles },

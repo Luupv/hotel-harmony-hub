@@ -597,7 +597,35 @@ export const housekeepingApi = {
       method: 'POST',
       body: JSON.stringify({ note }),
     }),
+  // Giá dịch vụ dọn phòng (admin)
+  getRates: () =>
+    apiRequest<{
+      defaults: { single: number; double: number };
+      rates: { roomTypeId: string; roomTypeName: string; kind: 'single' | 'double'; price: number }[];
+    }>('/housekeeping/rates'),
+  updateRate: (roomTypeId: string, data: { price: number; kind?: 'single' | 'double' }) =>
+    apiRequest<{ message: string }>(`/housekeeping/rates/${roomTypeId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  getRateReport: (params?: { year?: string; month?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.year) q.set('year', params.year);
+    if (params?.month) q.set('month', params.month);
+    const qs = q.toString();
+    return apiRequest<{
+      year: string;
+      month: string;
+      monthly: { month: string; count: number; total: number }[];
+      monthTotal: number;
+      monthCount: number;
+      yearTotal: number;
+      byStaff: { name: string; count: number; total: number }[];
+      byType: { roomTypeName: string; kind: string; price: number; count: number; total: number }[];
+    }>(`/housekeeping/report${qs ? `?${qs}` : ''}`);
+  },
 };
+
 
 export const sheetWebhookApi = {
   getSettings: () => apiRequest<{ url: string; secret: string }>('/sheet-webhook/settings'),
