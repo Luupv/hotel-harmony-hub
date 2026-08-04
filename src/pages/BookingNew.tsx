@@ -23,7 +23,7 @@ import { calculateRoomPrice, calculateMotorbikePrice } from '@/lib/pricing';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { rooms as roomsData, bookings as bookingsData } from '@/lib/data';
-import { computeRoomSuggestions } from '@/lib/roomSuggestions';
+import { computeRoomSuggestions, computeFlexibleSuggestions } from '@/lib/roomSuggestions';
 
 interface Room {
   id: string;
@@ -43,6 +43,9 @@ interface Booking {
   room_id: string;
   check_in_date: string;
   check_out_date: string;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  guest_name?: string | null;
   status: string;
   additional_room_ids?: string[]; // room IDs from booking_rooms
 }
@@ -171,6 +174,30 @@ export default function BookingNew() {
       { excludeRoomIds: selectedRooms.map(sr => sr.roomId), maxCombos: 5 }
     );
   }, [allRooms, existingBookings, formData.check_in_date, formData.check_out_date, selectedRooms]);
+
+  // Gợi ý theo giờ linh hoạt (khách trước trả sớm / khách sau nhận trễ)
+  const flexibleSuggestions = useMemo(() => {
+    if (!formData.check_in_date || !formData.check_out_date) return [];
+    return computeFlexibleSuggestions(
+      allRooms as any,
+      existingBookings as any,
+      formData.check_in_date,
+      formData.check_out_date,
+      formData.check_in_time || DEFAULT_CHECK_IN_TIME,
+      formData.check_out_time || DEFAULT_CHECK_OUT_TIME,
+      { excludeRoomIds: selectedRooms.map(sr => sr.roomId), max: 8 }
+    );
+  }, [
+    allRooms,
+    existingBookings,
+    formData.check_in_date,
+    formData.check_out_date,
+    formData.check_in_time,
+    formData.check_out_time,
+    selectedRooms,
+  ]);
+
+
 
   // Normalize room type access (API may return room_types or room_type)
   const getRoomType = (room: Room) => room.room_types || room.room_type;
@@ -578,6 +605,8 @@ export default function BookingNew() {
         room_id: primaryRoom.roomId,
         check_in_date: formData.check_in_date,
         check_out_date: formData.check_out_date,
+        check_in_time: formData.check_in_time || DEFAULT_CHECK_IN_TIME,
+        check_out_time: formData.check_out_time || DEFAULT_CHECK_OUT_TIME,
         room_price: primaryRoomPrice,
         deposit: formData.deposit,
         notes: formData.notes || '',
@@ -786,7 +815,9 @@ export default function BookingNew() {
 
                       {roomSuggestions.singles.length > 0 && (
                         <div className="space-y-1">
-                          <div className="text-xs text-muted-foreground">Phòng trống cả kỳ:</div>
+                          <div className="text-xs text-muted-foreground">
+                            Phòng trống cả kỳ (giờ mặc định {DEFAULT_CHECK_IN_TIME} → {DEFAULT_CHECK_OUT_TIME}):
+                          </div>
                           <div className="flex flex-wrap gap-2">
                             {roomSuggestions.singles.slice(0, 8).map((r) => (
                               <Button
@@ -853,8 +884,47 @@ export default function BookingNew() {
                   )
                 )}
 
+                {/* Gợi ý theo giờ linh hoạt */}
+                {formData.check_in_date && formData.check_out_date && !isLoadingBookings &&
+                  flexibleSuggestions.length > 0 && (
+                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 space-y-2">
+                      <div className="text-sm font-medium flex items-center gap-2">
+                        <AlertCircle className="h-4 w-4 text-amber-600" />
+                        Giờ linh hoạt (nhận sớm / trả trễ)
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        Với giờ mong muốn {formData.check_in_time || DEFAULT_CHECK_IN_TIME} → {formData.check_out_time || DEFAULT_CHECK_OUT_TIME},
+                        các phòng sau vẫn dùng được nếu điều chỉnh giờ với khách liền kề:
+                      </div>
+                      <div className="space-y-1">
+                        {flexibleSuggestions.map((f) => (
+                          <div
+                            key={f.room.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded border bg-background px-2 py-1.5 text-sm"
+                          >
+                            <div className="space-y-0.5">
+                              <Badge variant="secondary">Phòng {f.room.room_number}</Badge>
+                              {f.reasons.map((r, i) => (
+                                <div key={i} className="text-xs text-muted-foreground">• {r}</div>
+                              ))}
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => addRoomSelection(f.room.id)}
+                            >
+                              <Plus className="h-3 w-3 mr-1" />
+                              Chọn phòng
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                 {!formData.check_in_date || !formData.check_out_date ? (
+
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>

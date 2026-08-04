@@ -176,8 +176,12 @@ async function getById(req, res) {
 }
 
 async function create(req, res) {
-  const { id: clientId, roomId, guestName, guestPhone, checkInDate, checkOutDate, roomPrice, deposit, notes, roomLocked, linkedBookingId } = req.body;
+  const { id: clientId, roomId, guestName, guestPhone, checkInDate, checkOutDate, checkInTime, checkOutTime, roomPrice, deposit, notes, roomLocked, linkedBookingId } = req.body;
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+  const normalizeTime = (t, fallback) => (t && TIME_RE.test(t)) ? (t.length === 5 ? `${t}:00` : t) : fallback;
+  const ciTime = normalizeTime(checkInTime, '14:00:00');
+  const coTime = normalizeTime(checkOutTime, '11:00:00');
 
   // Validation
   if (!checkInDate || !checkOutDate) {
@@ -223,9 +227,10 @@ async function create(req, res) {
 
     await conn.execute(
       `INSERT INTO bookings (id, room_id, guest_name, guest_phone, check_in_date, check_out_date,
+       check_in_time, check_out_time,
        room_price, deposit, total_amount, notes, created_by, room_locked, linked_booking_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, roomId || null, guestName, guestPhone, checkInDate, checkOutDate,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, roomId || null, guestName, guestPhone, checkInDate, checkOutDate, ciTime, coTime,
        roomPrice || 0, deposit || 0, totalAmount, notes || null, req.user.id, lockedFlag, linkedId]
     );
 
@@ -233,6 +238,7 @@ async function create(req, res) {
     res.status(201).json({
       id, room_id: roomId || null, guest_name: guestName, guest_phone: guestPhone,
       check_in_date: checkInDate, check_out_date: checkOutDate,
+      check_in_time: ciTime, check_out_time: coTime,
       room_price: roomPrice || 0, deposit: deposit || 0, total_amount: totalAmount,
       status: 'pending', notes: notes || null, room_locked: lockedFlag, linked_booking_id: linkedId
     });
