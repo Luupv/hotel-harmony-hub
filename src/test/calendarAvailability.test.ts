@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookingBlocksCalendarNight } from '@/lib/calendarAvailability';
+import { bookingBlocksCalendarNight, isEarlyCheckInOnDate, checkInTimeOf } from '@/lib/calendarAvailability';
 
 const booking = {
   check_in_date: '2026-08-07',
@@ -55,5 +55,17 @@ describe('ca thực tế: nhận 02:00 ngày 05, trả 23:00 ngày 06', () => {
     const noTime = { check_in_date: '2026-08-05', check_out_date: '2026-08-06' };
     expect(bookingBlocksCalendarNight(noTime, '2026-08-04')).toBe(false);
     expect(bookingBlocksCalendarNight(noTime, '2026-08-05')).toBe(true);
+  });
+});
+
+describe('cảnh báo nhận sớm / trả trễ', () => {
+  const b = { check_in_date: '2026-08-05', check_out_date: '2026-08-06', check_in_time: '02:00:00', check_out_time: '23:00:00' };
+  it('đánh dấu nhận sớm đúng ngày check-in', () => {
+    expect(isEarlyCheckInOnDate(b, '2026-08-05')).toBe(true);
+    expect(isEarlyCheckInOnDate(b, '2026-08-04')).toBe(false);
+    expect(checkInTimeOf(b)).toBe('02:00');
+  });
+  it('không đánh dấu khi nhận đúng giờ chuẩn', () => {
+    expect(isEarlyCheckInOnDate({ check_in_date: '2026-08-05', check_out_date: '2026-08-06' }, '2026-08-05')).toBe(false);
   });
 });
