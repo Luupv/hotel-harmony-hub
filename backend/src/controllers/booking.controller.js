@@ -1,6 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const { query, getConnection } = require('../config/database');
 const { triggerCalendarBackup } = require('./googleSheets.controller');
+const { createTasksForBooking } = require('./housekeeping.controller');
 
 // Helper to format date as YYYY-MM-DD string (local timezone)
 function formatDateString(date) {
@@ -422,6 +423,10 @@ async function update(req, res) {
 
     await conn.commit();
 
+    if (newVals.status === 'checked_out' && cur.status !== 'checked_out') {
+      await createTasksForBooking(id);
+    }
+
     await recalculateTotal(id);
     triggerCalendarBackup();
     res.json({ message: 'Cập nhật thành công' });
@@ -539,6 +544,7 @@ async function checkOut(req, res) {
       "UPDATE bookings SET status = 'checked_out' WHERE id = ? AND status = 'checked_in'", [id]
     );
     if (result.affectedRows === 0) return res.status(400).json({ error: 'Không thể check-out booking này' });
+    await createTasksForBooking(id);
     triggerCalendarBackup();
     res.json({ message: 'Check-out thành công' });
   } catch (error) {
@@ -615,6 +621,7 @@ async function earlyCheckout(req, res) {
     await conn.execute('UPDATE bookings SET total_amount = ? WHERE id = ?', [total, id]);
 
     await conn.commit();
+    await createTasksForBooking(id);
     triggerCalendarBackup();
     res.json({ message: 'Trả phòng thành công', totalAmount: total });
   } catch (error) {
