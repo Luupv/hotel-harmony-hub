@@ -877,10 +877,23 @@ export default function BookingNew() {
                       </SelectContent>
                     </Select>
                   )}
-                  {isLoadingBookings && formData.check_in_date && formData.check_out_date && (
-                    <span className="text-sm text-muted-foreground">Đang kiểm tra...</span>
+                  {(isLoadingBookings || isCheckingAvailability) && formData.check_in_date && formData.check_out_date && (
+                    <span className="text-sm text-muted-foreground">Đang kiểm tra theo giờ...</span>
                   )}
                 </div>
+
+                {/* Kết quả kiểm tra realtime theo giờ nhận/trả */}
+                {formData.check_in_date && formData.check_out_date && serverAvailableIds && !isCheckingAvailability && (
+                  <p className="text-xs text-muted-foreground">
+                    Theo giờ {(formData.check_in_time || DEFAULT_CHECK_IN_TIME).slice(0, 5)} →{' '}
+                    {(formData.check_out_time || DEFAULT_CHECK_OUT_TIME).slice(0, 5)}:{' '}
+                    <span className="font-medium text-foreground">
+                      {getRoomAvailability.filter((r) => r.isAvailable).length} phòng trống
+                    </span>
+                    .
+                  </p>
+                )}
+
 
                 {/* Gợi ý phòng phù hợp / tổ hợp 2 phòng */}
                 {formData.check_in_date && formData.check_out_date && bookingsReady && !isLoadingBookings && (
