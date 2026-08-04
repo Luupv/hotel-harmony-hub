@@ -45,7 +45,7 @@ import { useCheckInOutReminder } from '@/hooks/useCheckInOutReminder';
 import { cn } from '@/lib/utils';
 import { OtaBadge } from '@/components/OtaBadge';
 import { computeRoomSuggestions, type SuggestBooking, type SuggestRoom } from '@/lib/roomSuggestions';
-import { bookingBlocksCalendarNight, isLateCheckOutOnDate, checkOutTimeOf } from '@/lib/calendarAvailability';
+import { bookingBlocksCalendarNight, isLateCheckOutOnDate, checkOutTimeOf, isEarlyCheckInOnDate, checkInTimeOf } from '@/lib/calendarAvailability';
 import { Sparkles } from 'lucide-react';
 
 
@@ -97,10 +97,17 @@ interface LateCheckOutInfo {
   time: string;
 }
 
+interface EarlyCheckInInfo {
+  guestName: string;
+  date: string;
+  time: string;
+}
+
 interface RoomAvailability extends Room {
   isBooked: boolean;
   isPastBooking?: boolean;
   lateCheckOuts?: LateCheckOutInfo[];
+  earlyCheckIns?: EarlyCheckInInfo[];
   bookings: RoomBookingInfo[]; // All bookings for this room in the selected period
 }
 
@@ -335,6 +342,20 @@ export default function Dashboard() {
           });
         });
 
+        // Nhận phòng sớm (trước 14:00) trong các đêm đang chọn → cảnh báo riêng
+        const earlyCheckIns: EarlyCheckInInfo[] = [];
+        [...activeBookings, ...pastBookings].forEach(({ booking: b }) => {
+          dateStrings.forEach((dateStr) => {
+            if (isEarlyCheckInOnDate(b, dateStr)) {
+              earlyCheckIns.push({
+                guestName: b.guest_name || 'Khách',
+                date: dateStr,
+                time: checkInTimeOf(b),
+              });
+            }
+          });
+        });
+
         return {
           id: room.id,
           room_number: room.room_number,
@@ -344,6 +365,7 @@ export default function Dashboard() {
           isBooked: activeBookings.length > 0,
           isPastBooking: pastBookings.length > 0 && activeBookings.length === 0,
           lateCheckOuts,
+          earlyCheckIns,
           bookings: allRoomBookings,
         };
       });
@@ -494,6 +516,7 @@ export default function Dashboard() {
   const pastBookedRoomsCount = roomAvailability.filter(r => r.isPastBooking && !r.isBooked).length;
   const maintenanceRoomsCount = roomAvailability.filter(r => r.status === 'maintenance').length;
   const lateCheckOutRoomsCount = roomAvailability.filter(r => (r.lateCheckOuts?.length || 0) > 0).length;
+  const earlyCheckInRoomsCount = roomAvailability.filter(r => (r.earlyCheckIns?.length || 0) > 0).length;
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -720,6 +743,7 @@ export default function Dashboard() {
               <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-red-500"></div><span>Đã đặt ({bookedRoomsCount})</span></div>
               {pastBookedRoomsCount > 0 && <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-blue-400"></div><span>Đã trả ({pastBookedRoomsCount})</span></div>}
               {lateCheckOutRoomsCount > 0 && <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-amber-500"></div><span>Trả trễ ({lateCheckOutRoomsCount})</span></div>}
+              {earlyCheckInRoomsCount > 0 && <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-sky-500"></div><span>Nhận sớm ({earlyCheckInRoomsCount})</span></div>}
               {maintenanceRoomsCount > 0 && <div className="flex items-center gap-1"><div className="w-3 h-3 rounded-full bg-gray-400"></div><span>Bảo trì ({maintenanceRoomsCount})</span></div>}
             </div>
           </CardHeader>
@@ -735,6 +759,11 @@ export default function Dashboard() {
                   const hasLocked = room.bookings.some(b => Number(b.roomLocked) === 1);
                   const lateOuts = room.lateCheckOuts || [];
                   const hasLateCheckOut = lateOuts.length > 0 && room.status !== 'maintenance';
+                  const earlyIns = room.earlyCheckIns || [];
+                  const hasEarlyCheckIn = earlyIns.length > 0 && room.status !== 'maintenance';
+                  const earlyTitle = earlyIns
+                    .map(l => `Nhận sớm ${l.time} ngày ${l.date.split('-').reverse().join('/')} (${l.guestName})`)
+                    .join(' • ');
                   const lateTitle = lateOuts
                     .map(l => `Trả trễ ${l.time} ngày ${l.date.split('-').reverse().join('/')} (${l.guestName})`)
                     .join(' • ');
@@ -745,6 +774,7 @@ export default function Dashboard() {
                       className={cn("p-2 md:p-3 rounded-lg border-2 transition-colors cursor-pointer hover:shadow-md",
                         room.status === 'maintenance' ? "border-gray-300 bg-gray-100 dark:bg-gray-800" :
                         hasLateCheckOut ? "border-amber-400 bg-amber-50 dark:bg-amber-950" :
+                        hasEarlyCheckIn ? "border-sky-400 bg-sky-50 dark:bg-sky-950" :
                         room.isBooked ? "border-red-300 bg-red-50 dark:bg-red-950" :
                         room.isPastBooking ? "border-blue-300 bg-blue-50 dark:bg-blue-950" :
                         "border-green-300 bg-green-50 dark:bg-green-950"
@@ -766,6 +796,7 @@ export default function Dashboard() {
                           )}
                           {room.status === 'maintenance' ? <XCircle className="h-4 w-4 text-gray-500" /> :
                            hasLateCheckOut ? <AlertTriangle className="h-4 w-4 text-amber-600" /> :
+                           hasEarlyCheckIn ? <AlertTriangle className="h-4 w-4 text-sky-600" /> :
                            room.isBooked ? <XCircle className="h-4 w-4 text-red-500" /> :
                            room.isPastBooking ? <Check className="h-4 w-4 text-blue-500" /> :
                            <Check className="h-4 w-4 text-green-500" />}
@@ -784,6 +815,16 @@ export default function Dashboard() {
                         </div>
                       )}
                       
+                      {hasEarlyCheckIn && (
+                        <div title={earlyTitle} className="mt-1 text-[10px] font-medium text-sky-700 dark:text-sky-400 flex items-start gap-1">
+                          <AlertTriangle className="h-3 w-3 mt-[1px] shrink-0" />
+                          <span className="truncate">
+                            Nhận sớm {earlyIns[0].time} ngày {earlyIns[0].date.split('-').reverse().join('/')}
+                            {earlyIns.length > 1 ? ` +${earlyIns.length - 1}` : ''}
+                          </span>
+                        </div>
+                      )}
+
                       {/* Show bookings summary */}
                       {room.bookings.length > 0 && (
                         <div className="mt-1 space-y-0.5">
