@@ -104,6 +104,9 @@ export default function BookingNew() {
   const [existingBookings, setExistingBookings] = useState<Booking[]>([]);
   const [isLoadingBookings, setIsLoadingBookings] = useState(false);
   const [bookingsReady, setBookingsReady] = useState(false);
+  const [serverAvailableIds, setServerAvailableIds] = useState<Set<string> | null>(null);
+  const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
+
   const [motorbikes, setMotorbikes] = useState<Motorbike[]>([]);
   const [roomPricePresets, setRoomPricePresets] = useState<PricePreset[]>([]);
   const [motorbikePricePresets, setMotorbikePricePresets] = useState<PricePreset[]>([]);
