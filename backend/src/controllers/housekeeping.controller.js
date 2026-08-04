@@ -390,13 +390,13 @@ const getUpcoming = asyncHandler(async (req, res) => {
 
   const rows = await query(
     `SELECT r.id AS room_id, r.room_number, b.id AS booking_id, b.guest_name,
-            b.check_in_date, b.check_out_date, b.status
+            b.check_in_date, b.check_in_time, b.check_out_date, b.check_out_time, b.status
      FROM bookings b
      JOIN rooms r ON r.id = b.room_id
      WHERE b.check_out_date = ? AND b.status IN ('confirmed','checked_in')
      UNION
      SELECT r.id AS room_id, r.room_number, b.id AS booking_id, b.guest_name,
-            b.check_in_date, b.check_out_date, b.status
+            b.check_in_date, b.check_in_time, b.check_out_date, b.check_out_time, b.status
      FROM booking_rooms br
      JOIN bookings b ON b.id = br.booking_id
      JOIN rooms r ON r.id = br.room_id
@@ -429,7 +429,9 @@ const getUpcoming = asyncHandler(async (req, res) => {
         bookingId: r.booking_id,
         guestName: r.guest_name,
         checkInDate: r.check_in_date,
+        checkInTime: r.check_in_time,
         checkOutDate: r.check_out_date,
+        checkOutTime: r.check_out_time,
         bookingStatus: r.status,
         assignedTo: a ? a.user_id : null,
         assignedToName: a ? a.user_name : null,
