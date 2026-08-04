@@ -78,7 +78,7 @@ function generateIcalFeed(roomNumber, bookings, roomId) {
       `DTSTART;VALUE=DATE:${checkIn}`,
       `DTEND;VALUE=DATE:${checkOut}`,
       `DTSTAMP:${now}`,
-      `UID:${b.id}@thanhnhahouse`,
+      `UID:${b.id}${roomId ? `-${roomId}` : ''}@thanhnhahouse`,
       `SUMMARY:${summary}`,
       `DESCRIPTION:Booking ${b.id}`,
       'STATUS:CONFIRMED',
