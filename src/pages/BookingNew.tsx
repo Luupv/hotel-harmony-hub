@@ -197,6 +197,17 @@ export default function BookingNew() {
     selectedRooms,
   ]);
 
+  // Phòng cần "giờ linh hoạt" phải bị loại khỏi danh sách gợi ý chính
+  const flexRoomIds = useMemo(
+    () => new Set(flexibleSuggestions.map((f) => f.room.id)),
+    [flexibleSuggestions]
+  );
+  const strictSingles = useMemo(
+    () => roomSuggestions.singles.filter((r) => !flexRoomIds.has(r.id)),
+    [roomSuggestions.singles, flexRoomIds]
+  );
+
+
 
 
   // Normalize room type access (API may return room_types or room_type)
