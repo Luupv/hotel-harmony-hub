@@ -815,7 +815,9 @@ export default function BookingNew() {
 
                       {roomSuggestions.singles.length > 0 && (
                         <div className="space-y-1">
-                          <div className="text-xs text-muted-foreground">Phòng trống cả kỳ:</div>
+                          <div className="text-xs text-muted-foreground">
+                            Phòng trống cả kỳ (giờ mặc định {DEFAULT_CHECK_IN_TIME} → {DEFAULT_CHECK_OUT_TIME}):
+                          </div>
                           <div className="flex flex-wrap gap-2">
                             {roomSuggestions.singles.slice(0, 8).map((r) => (
                               <Button
