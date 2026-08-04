@@ -176,8 +176,12 @@ async function getById(req, res) {
 }
 
 async function create(req, res) {
-  const { id: clientId, roomId, guestName, guestPhone, checkInDate, checkOutDate, roomPrice, deposit, notes, roomLocked, linkedBookingId } = req.body;
+  const { id: clientId, roomId, guestName, guestPhone, checkInDate, checkOutDate, checkInTime, checkOutTime, roomPrice, deposit, notes, roomLocked, linkedBookingId } = req.body;
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+  const normalizeTime = (t, fallback) => (t && TIME_RE.test(t)) ? (t.length === 5 ? `${t}:00` : t) : fallback;
+  const ciTime = normalizeTime(checkInTime, '14:00:00');
+  const coTime = normalizeTime(checkOutTime, '11:00:00');
 
   // Validation
   if (!checkInDate || !checkOutDate) {
