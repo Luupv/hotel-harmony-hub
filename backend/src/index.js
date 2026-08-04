@@ -30,6 +30,7 @@ const housekeepingRoutes = require('./routes/housekeeping.routes');
 const { auditLogger } = require('./middleware/audit.middleware');
 const { scheduleWebhookSync, ensureSettingsTable } = require('./controllers/webhook.controller');
 const { ensureHousekeepingSchema } = require('./controllers/housekeeping.controller');
+const { ensureBookingTimeSchema } = require('./utils/ensureBookingTimeSchema');
 
 
 const app = express();
@@ -175,6 +176,14 @@ async function startServer() {
     console.log('🔄 iCal auto-sync enabled (every 5 minutes)');
     // Run first sync after 30 seconds
     setTimeout(autoSyncIcal, 30 * 1000);
+    try {
+      const r = await ensureBookingTimeSchema();
+      if (r.added.length) console.log('🕒 Đã thêm cột giờ vào bookings:', r.added.join(', '));
+      else console.log('🕒 Cột giờ check-in/out sẵn sàng');
+    } catch (err) {
+      console.error('⚠️ Không kiểm tra được cột giờ bookings:', err.message || err);
+    }
+
     try {
       await ensureHousekeepingSchema();
       console.log('🧹 Housekeeping schema sẵn sàng');
