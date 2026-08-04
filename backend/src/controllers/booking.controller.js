@@ -70,8 +70,8 @@ async function checkRoomConflictInTx(
   let sql1 = `SELECT b.id, b.guest_name FROM bookings b
               WHERE b.room_id = ?
               AND b.status NOT IN ('cancelled', 'checked_out')
-              AND CONCAT(b.check_in_date, ' ', COALESCE(b.check_in_time, '14:00:00')) < ?
-              AND CONCAT(b.check_out_date, ' ', COALESCE(b.check_out_time, '11:00:00')) > ?`;
+              AND TIMESTAMP(DATE(b.check_in_date), COALESCE(b.check_in_time, '14:00:00')) < TIMESTAMP(?)
+              AND TIMESTAMP(DATE(b.check_out_date), COALESCE(b.check_out_time, '11:00:00')) > TIMESTAMP(?)`;
   if (excludeBookingId) { sql1 += ' AND b.id != ?'; p1.push(excludeBookingId); }
   sql1 += ' FOR UPDATE';
   const [r1] = await conn.execute(sql1, p1);
@@ -83,8 +83,8 @@ async function checkRoomConflictInTx(
               INNER JOIN bookings b ON br.booking_id = b.id
               WHERE br.room_id = ?
               AND b.status NOT IN ('cancelled', 'checked_out')
-              AND CONCAT(b.check_in_date, ' ', COALESCE(b.check_in_time, '14:00:00')) < ?
-              AND CONCAT(b.check_out_date, ' ', COALESCE(b.check_out_time, '11:00:00')) > ?`;
+              AND TIMESTAMP(DATE(b.check_in_date), COALESCE(b.check_in_time, '14:00:00')) < TIMESTAMP(?)
+              AND TIMESTAMP(DATE(b.check_out_date), COALESCE(b.check_out_time, '11:00:00')) > TIMESTAMP(?)`;
   if (excludeBookingId) { sql2 += ' AND b.id != ?'; p2.push(excludeBookingId); }
   sql2 += ' FOR UPDATE';
   const [r2] = await conn.execute(sql2, p2);
@@ -208,7 +208,7 @@ async function create(req, res) {
       const conflict = await checkRoomConflictInTx(conn, roomId, checkInDate, checkOutDate, null, ciTime, coTime);
       if (conflict.conflict) {
         await conn.rollback();
-        return res.status(400).json({
+        return res.status(409).json({
           error: conflict.source === 'internal'
             ? `Phòng đã được đặt bởi "${conflict.guestName}" trong khoảng thời gian này`
             : `Phòng bị chặn bởi ${conflict.source}`
@@ -411,7 +411,7 @@ async function update(req, res) {
       const conflict = await checkRoomConflictInTx(conn, newRoomId, newCheckIn, newCheckOut, id, newCheckInTime, newCheckOutTime);
       if (conflict.conflict) {
         await conn.rollback();
-        return res.status(400).json({
+        return res.status(409).json({
           error: conflict.source === 'internal'
             ? `Phòng đã được đặt bởi "${conflict.guestName}" trong khoảng này`
             : `Phòng bị chặn bởi ${conflict.source}`
@@ -427,7 +427,7 @@ async function update(req, res) {
           const c = await checkRoomConflictInTx(conn, ar.room_id, newCheckIn, newCheckOut, id, newCheckInTime, newCheckOutTime);
           if (c.conflict) {
             await conn.rollback();
-            return res.status(400).json({
+          return res.status(409).json({
               error: `Phòng phụ ${ar.room_number || ''} bị trùng lịch với "${c.guestName}" trong khoảng mới`
             });
           }
@@ -845,7 +845,7 @@ async function addRoom(req, res) {
     );
     if (conflict.conflict) {
       await conn.rollback();
-      return res.status(400).json({
+      return res.status(409).json({
         error: conflict.source === 'internal'
           ? `Phòng đã được đặt bởi "${conflict.guestName}" trong khoảng này`
           : `Phòng bị chặn bởi ${conflict.source}`
