@@ -292,24 +292,21 @@ async function syncAssignmentsForBooking(bookingId, newCheckOutDate) {
       'SELECT id, room_id, work_date FROM housekeeping_assignments WHERE booking_id = ?',
       [bookingId]
     );
+    let released = 0;
     for (const a of assigns) {
       const cur = a.work_date instanceof Date
         ? a.work_date.toISOString().slice(0, 10)
         : String(a.work_date).slice(0, 10);
       if (cur === date) continue;
-      // Nếu ngày mới đã có người nhận phòng đó → bỏ bản ghi cũ, tránh trùng khóa
-      const clash = await query(
-        'SELECT id FROM housekeeping_assignments WHERE work_date = ? AND room_id = ? AND id <> ?',
-        [date, a.room_id, a.id]
-      );
-      if (clash.length > 0) {
-        await query('DELETE FROM housekeeping_assignments WHERE id = ?', [a.id]);
-      } else {
-        await query('UPDATE housekeeping_assignments SET work_date = ? WHERE id = ?', [date, a.id]);
-      }
+      // Khách gia hạn / đổi ngày trả phòng → việc dọn dời sang ngày mới và
+      // trở lại trạng thái "chưa ai nhận" để nhân viên chủ động nhận lại.
+      await query('DELETE FROM housekeeping_assignments WHERE id = ?', [a.id]);
+      released += 1;
     }
-    if (assigns.length > 0) {
-      console.log(`🧹 Housekeeping: dời lịch nhận dọn của booking ${bookingId} sang ${date}`);
+    if (released > 0) {
+      console.log(
+        `🧹 Housekeeping: booking ${bookingId} đổi ngày trả sang ${date} → bỏ ${released} lượt nhận dọn cũ (chưa ai nhận)`
+      );
     }
   } catch (err) {
     console.error('Housekeeping assignment sync error:', err.message);

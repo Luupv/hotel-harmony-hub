@@ -47,6 +47,10 @@ function formatTime(t: string | null | undefined): string {
   return String(t).slice(0, 5);
 }
 
+function vietnamToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+}
+
 export default function RoomStatus() {
   const { role, user } = useAuth();
   const canUpdate = role === 'admin' || role === 'staff' || role === 'housekeeping';
@@ -54,20 +58,27 @@ export default function RoomStatus() {
   const [rooms, setRooms] = useState<RoomStatusItem[]>([]);
   const [upcoming, setUpcoming] = useState<UpcomingRoom[]>([]);
   const [upcomingDate, setUpcomingDate] = useState<string>('');
+  const [todayRooms, setTodayRooms] = useState<UpcomingRoom[]>([]);
+  const [todayDate, setTodayDate] = useState<string>(vietnamToday());
   const [isLoading, setIsLoading] = useState(true);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const load = async () => {
     try {
-      const [statusRes, upcomingRes] = await Promise.all([
+      const [statusRes, upcomingRes, todayRes] = await Promise.all([
         housekeepingApi.getAll(),
         housekeepingApi.getUpcoming(),
+        housekeepingApi.getUpcoming(vietnamToday()),
       ]);
       if (statusRes.error) throw statusRes.error;
       setRooms(Array.isArray(statusRes.data) ? (statusRes.data as RoomStatusItem[]) : []);
       if (!upcomingRes.error && upcomingRes.data) {
         setUpcoming((upcomingRes.data.rooms || []) as UpcomingRoom[]);
         setUpcomingDate(upcomingRes.data.date || '');
+      }
+      if (!todayRes.error && todayRes.data) {
+        setTodayRooms((todayRes.data.rooms || []) as UpcomingRoom[]);
+        setTodayDate(todayRes.data.date || vietnamToday());
       }
     } catch (err: any) {
       toast.error(err?.message || 'Không tải được tình trạng phòng');
@@ -83,17 +94,18 @@ export default function RoomStatus() {
   }, []);
 
 
-  const handleClaim = async (room: UpcomingRoom, claim: boolean) => {
-    if (!canUpdate || !upcomingDate) return;
-    setPendingId(`assign-${room.roomId}`);
+  const handleClaim = async (room: UpcomingRoom, claim: boolean, date?: string) => {
+    const workDate = date || upcomingDate;
+    if (!canUpdate || !workDate) return;
+    setPendingId(`assign-${workDate}-${room.roomId}`);
     try {
       const { error } = claim
         ? await housekeepingApi.claimAssignment({
             roomId: room.roomId,
-            date: upcomingDate,
+            date: workDate,
             bookingId: room.bookingId,
           })
-        : await housekeepingApi.releaseAssignment({ roomId: room.roomId, date: upcomingDate });
+        : await housekeepingApi.releaseAssignment({ roomId: room.roomId, date: workDate });
       if (error) throw error;
       toast.success(claim ? `Bạn đã nhận dọn phòng ${room.roomNumber}` : 'Đã hủy nhận việc');
       await load();
@@ -192,7 +204,7 @@ export default function RoomStatus() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={pendingId === `assign-${room.roomId}`}
+                        disabled={pendingId === `assign-${upcomingDate}-${room.roomId}`}
                         onClick={() => handleClaim(room, false)}
                       >
                         Hủy
@@ -204,7 +216,7 @@ export default function RoomStatus() {
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={pendingId === `assign-${room.roomId}`}
+                      disabled={pendingId === `assign-${upcomingDate}-${room.roomId}`}
                       onClick={() => handleClaim(room, true)}
                     >
                       <Hand className="h-4 w-4 mr-1" aria-hidden="true" />
@@ -227,6 +239,63 @@ export default function RoomStatus() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              Trả phòng hôm nay ({formatDate(todayDate)}) • {todayRooms.length} phòng
+            </p>
+            {todayRooms.length === 0 && (
+              <p className="text-sm text-muted-foreground">Hôm nay chưa có phòng nào trả.</p>
+            )}
+            {todayRooms.map((room) => (
+              <div
+                key={`today-${room.bookingId}-${room.roomId}`}
+                className="flex items-center gap-3 rounded-lg border border-border/50 p-3"
+              >
+                <BedDouble className="h-4 w-4 text-muted-foreground flex-shrink-0" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">Phòng {room.roomNumber}</div>
+                  <p className="text-xs text-muted-foreground truncate">
+                    {room.guestName ? `Khách: ${room.guestName}` : 'Khách lẻ'} •{' '}
+                    {formatDate(room.checkInDate)} {formatTime(room.checkInTime)} →{' '}
+                    {formatDate(room.checkOutDate)} {formatTime(room.checkOutTime)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {room.assignedToName ? (
+                    <>
+                      <Badge className="text-[10px] gap-1">
+                        <UserCheck className="h-3 w-3" aria-hidden="true" />
+                        {room.assignedToName}
+                      </Badge>
+                      {canUpdate && (room.assignedTo === user?.id || role === 'admin') && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={pendingId === `assign-${todayDate}-${room.roomId}`}
+                          onClick={() => handleClaim(room, false, todayDate)}
+                        >
+                          Hủy
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    canUpdate && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pendingId === `assign-${todayDate}-${room.roomId}`}
+                        onClick={() => handleClaim(room, true, todayDate)}
+                      >
+                        <Hand className="h-4 w-4 mr-1" aria-hidden="true" />
+                        Nhận dọn
+                      </Button>
+                    )
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
           {dirtyRooms.length === 0 && (
             <p className="text-sm text-muted-foreground flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
