@@ -47,6 +47,10 @@ function formatTime(t: string | null | undefined): string {
   return String(t).slice(0, 5);
 }
 
+function vietnamToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+}
+
 export default function RoomStatus() {
   const { role, user } = useAuth();
   const canUpdate = role === 'admin' || role === 'staff' || role === 'housekeeping';
@@ -54,20 +58,27 @@ export default function RoomStatus() {
   const [rooms, setRooms] = useState<RoomStatusItem[]>([]);
   const [upcoming, setUpcoming] = useState<UpcomingRoom[]>([]);
   const [upcomingDate, setUpcomingDate] = useState<string>('');
+  const [todayRooms, setTodayRooms] = useState<UpcomingRoom[]>([]);
+  const [todayDate, setTodayDate] = useState<string>(vietnamToday());
   const [isLoading, setIsLoading] = useState(true);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const load = async () => {
     try {
-      const [statusRes, upcomingRes] = await Promise.all([
+      const [statusRes, upcomingRes, todayRes] = await Promise.all([
         housekeepingApi.getAll(),
         housekeepingApi.getUpcoming(),
+        housekeepingApi.getUpcoming(vietnamToday()),
       ]);
       if (statusRes.error) throw statusRes.error;
       setRooms(Array.isArray(statusRes.data) ? (statusRes.data as RoomStatusItem[]) : []);
       if (!upcomingRes.error && upcomingRes.data) {
         setUpcoming((upcomingRes.data.rooms || []) as UpcomingRoom[]);
         setUpcomingDate(upcomingRes.data.date || '');
+      }
+      if (!todayRes.error && todayRes.data) {
+        setTodayRooms((todayRes.data.rooms || []) as UpcomingRoom[]);
+        setTodayDate(todayRes.data.date || vietnamToday());
       }
     } catch (err: any) {
       toast.error(err?.message || 'Không tải được tình trạng phòng');
@@ -83,17 +94,18 @@ export default function RoomStatus() {
   }, []);
 
 
-  const handleClaim = async (room: UpcomingRoom, claim: boolean) => {
-    if (!canUpdate || !upcomingDate) return;
-    setPendingId(`assign-${room.roomId}`);
+  const handleClaim = async (room: UpcomingRoom, claim: boolean, date?: string) => {
+    const workDate = date || upcomingDate;
+    if (!canUpdate || !workDate) return;
+    setPendingId(`assign-${workDate}-${room.roomId}`);
     try {
       const { error } = claim
         ? await housekeepingApi.claimAssignment({
             roomId: room.roomId,
-            date: upcomingDate,
+            date: workDate,
             bookingId: room.bookingId,
           })
-        : await housekeepingApi.releaseAssignment({ roomId: room.roomId, date: upcomingDate });
+        : await housekeepingApi.releaseAssignment({ roomId: room.roomId, date: workDate });
       if (error) throw error;
       toast.success(claim ? `Bạn đã nhận dọn phòng ${room.roomNumber}` : 'Đã hủy nhận việc');
       await load();
