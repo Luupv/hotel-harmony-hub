@@ -204,7 +204,7 @@ export default function RoomStatus() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={pendingId === `assign-${room.roomId}`}
+                        disabled={pendingId === `assign-${upcomingDate}-${room.roomId}`}
                         onClick={() => handleClaim(room, false)}
                       >
                         Hủy
@@ -216,7 +216,7 @@ export default function RoomStatus() {
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={pendingId === `assign-${room.roomId}`}
+                      disabled={pendingId === `assign-${upcomingDate}-${room.roomId}`}
                       onClick={() => handleClaim(room, true)}
                     >
                       <Hand className="h-4 w-4 mr-1" aria-hidden="true" />
