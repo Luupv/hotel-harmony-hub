@@ -215,23 +215,63 @@ const getRateReport = asyncHandler(async (req, res) => {
     [month]
   );
 
+  // Danh sách phòng đã dọn trong ngày hôm nay
+  const todayRooms = await query(
+    `SELECT r.room_number AS roomNumber,
+            COALESCE(rt.name, 'Chưa gán loại') AS roomTypeName,
+            COALESCE(hr.kind, 'single') AS kind,
+            COALESCE(hr.price, 35000) AS price,
+            COALESCE(t.cleaned_by_name, 'Không rõ') AS cleanedByName,
+            t.cleaned_at AS cleanedAt
+     FROM housekeeping_tasks t
+     JOIN rooms r ON r.id = t.room_id COLLATE utf8mb4_unicode_ci
+     LEFT JOIN housekeeping_rates hr ON hr.room_type_id = r.room_type_id COLLATE utf8mb4_unicode_ci
+     LEFT JOIN room_types rt ON rt.id = r.room_type_id COLLATE utf8mb4_unicode_ci
+     WHERE t.status = 'clean' AND t.cleaned_at IS NOT NULL
+       AND DATE(t.cleaned_at) = ?
+     ORDER BY t.cleaned_at DESC`,
+    [today]
+  );
+
+  // Phòng trả từ hôm trước nhưng chưa dọn → dời sang hôm nay/ngày mai
+  const carriedOver = await query(
+    `SELECT r.room_number AS roomNumber,
+            COALESCE(rt.name, 'Chưa gán loại') AS roomTypeName,
+            COALESCE(hr.price, 35000) AS price,
+            t.created_at AS dirtySince,
+            t.status AS status
+     FROM housekeeping_tasks t
+     JOIN rooms r ON r.id = t.room_id COLLATE utf8mb4_unicode_ci
+     LEFT JOIN housekeeping_rates hr ON hr.room_type_id = r.room_type_id COLLATE utf8mb4_unicode_ci
+     LEFT JOIN room_types rt ON rt.id = r.room_type_id COLLATE utf8mb4_unicode_ci
+     WHERE t.status <> 'clean' AND DATE(t.created_at) < ?
+     ORDER BY t.created_at ASC`,
+    [today]
+  );
 
   const num = (rows) =>
     rows.map((r) => ({ ...r, count: Number(r.count), total: Number(r.total || 0) }));
 
   const monthlyRows = num(monthly);
   const staffRows = num(byStaff);
+  const todayRows = todayRooms.map((r) => ({ ...r, price: Number(r.price || 0) }));
 
   res.json({
     year,
     month,
+    today,
     monthly: monthlyRows,
     monthTotal: staffRows.reduce((s, r) => s + r.total, 0),
     monthCount: staffRows.reduce((s, r) => s + r.count, 0),
     yearTotal: monthlyRows.reduce((s, r) => s + r.total, 0),
     byStaff: staffRows,
     byType: num(byType).map((r) => ({ ...r, price: Number(r.price) })),
+    todayRooms: todayRows,
+    todayCount: todayRows.length,
+    todayTotal: todayRows.reduce((s, r) => s + r.price, 0),
+    carriedOver: carriedOver.map((r) => ({ ...r, price: Number(r.price || 0) })),
   });
+
 });
 
 

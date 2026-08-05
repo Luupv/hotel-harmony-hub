@@ -25,15 +25,37 @@ interface Rate {
   price: number;
 }
 
+interface TodayRoom {
+  roomNumber: string;
+  roomTypeName: string;
+  kind: string;
+  price: number;
+  cleanedByName: string;
+  cleanedAt: string;
+}
+
+interface CarriedOverRoom {
+  roomNumber: string;
+  roomTypeName: string;
+  price: number;
+  dirtySince: string;
+  status: string;
+}
+
 interface ReportData {
   year: string;
   month: string;
+  today: string;
   monthly: { month: string; count: number; total: number }[];
   monthTotal: number;
   monthCount: number;
   yearTotal: number;
   byStaff: { name: string; count: number; total: number }[];
   byType: { roomTypeName: string; kind: string; price: number; count: number; total: number }[];
+  todayRooms: TodayRoom[];
+  todayCount: number;
+  todayTotal: number;
+  carriedOver: CarriedOverRoom[];
 }
 
 const todayMonth = new Date().toISOString().slice(0, 7);
@@ -142,6 +164,94 @@ export default function HousekeepingReport() {
               </CardContent>
             </Card>
           </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Sparkles className="h-4 w-4" /> Hôm nay đã dọn ({report?.today})
+              </CardTitle>
+              <CardDescription>
+                {report?.todayCount ?? 0} lượt dọn — tổng {formatCurrency(report?.todayTotal ?? 0)}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Phòng</TableHead>
+                    <TableHead>Loại</TableHead>
+                    <TableHead>Người dọn</TableHead>
+                    <TableHead>Lúc</TableHead>
+                    <TableHead className="text-right">Tiền công</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(report?.todayRooms || []).map((t, i) => (
+                    <TableRow key={`${t.roomNumber}-${i}`}>
+                      <TableCell className="font-medium">{t.roomNumber}</TableCell>
+                      <TableCell>
+                        {t.roomTypeName}{' '}
+                        <Badge variant="secondary">{t.kind === 'double' ? 'Đôi' : 'Đơn'}</Badge>
+                      </TableCell>
+                      <TableCell>{t.cleanedByName}</TableCell>
+                      <TableCell>
+                        {t.cleanedAt ? new Date(t.cleanedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '—'}
+                      </TableCell>
+                      <TableCell className="text-right font-medium">
+                        {formatCurrency(t.price)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {(report?.todayRooms?.length ?? 0) === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center text-muted-foreground">
+                        Hôm nay chưa có phòng nào được dọn
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+
+          {(report?.carriedOver?.length ?? 0) > 0 && (
+            <Card className="border-amber-500/40">
+              <CardHeader>
+                <CardTitle className="text-base">Phòng tồn từ hôm trước (dời sang hôm nay)</CardTitle>
+                <CardDescription>
+                  Trả phòng trước hôm nay nhưng chưa dọn xong — vẫn nằm trong danh sách cần dọn
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Phòng</TableHead>
+                      <TableHead>Loại</TableHead>
+                      <TableHead>Chờ từ</TableHead>
+                      <TableHead className="text-right">Tiền công dự kiến</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(report?.carriedOver || []).map((c, i) => (
+                      <TableRow key={`${c.roomNumber}-${i}`}>
+                        <TableCell className="font-medium">{c.roomNumber}</TableCell>
+                        <TableCell>{c.roomTypeName}</TableCell>
+                        <TableCell>
+                          {c.dirtySince ? new Date(c.dirtySince).toLocaleString('vi-VN') : '—'}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {formatCurrency(c.price)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
+
+
 
           <Card>
             <CardHeader>
