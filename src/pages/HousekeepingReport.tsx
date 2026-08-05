@@ -25,15 +25,37 @@ interface Rate {
   price: number;
 }
 
+interface TodayRoom {
+  roomNumber: string;
+  roomTypeName: string;
+  kind: string;
+  price: number;
+  cleanedByName: string;
+  cleanedAt: string;
+}
+
+interface CarriedOverRoom {
+  roomNumber: string;
+  roomTypeName: string;
+  price: number;
+  dirtySince: string;
+  status: string;
+}
+
 interface ReportData {
   year: string;
   month: string;
+  today: string;
   monthly: { month: string; count: number; total: number }[];
   monthTotal: number;
   monthCount: number;
   yearTotal: number;
   byStaff: { name: string; count: number; total: number }[];
   byType: { roomTypeName: string; kind: string; price: number; count: number; total: number }[];
+  todayRooms: TodayRoom[];
+  todayCount: number;
+  todayTotal: number;
+  carriedOver: CarriedOverRoom[];
 }
 
 const todayMonth = new Date().toISOString().slice(0, 7);
