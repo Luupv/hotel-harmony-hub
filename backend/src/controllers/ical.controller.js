@@ -201,27 +201,48 @@ function icalDateToLocal(rawDate) {
   return null;
 }
 
+// Gỡ "line folding" theo RFC 5545: dòng nối tiếp bắt đầu bằng space/tab phải
+// được nối vào dòng trước. Agoda/Ctrip hay xuất UID rất dài bị gập dòng —
+// nếu không gỡ, UID bị cắt → mỗi lần sync tạo bản ghi mới / mất block.
+function unfoldIcal(text) {
+  return String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/\n[ \t]/g, '');
+}
+
+// DURATION dạng P1D / PT24H0M0S → số ngày (làm tròn lên)
+function durationToDays(raw) {
+  const m = String(raw || '').match(/^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i);
+  if (!m) return null;
+  const weeks = parseInt(m[1] || '0', 10);
+  const days = parseInt(m[2] || '0', 10);
+  const hours = parseInt(m[3] || '0', 10);
+  const total = weeks * 7 + days + (hours > 0 ? Math.ceil(hours / 24) : 0);
+  return total > 0 ? total : 1;
+}
+
 function parseIcalEvents(icalText) {
   const events = [];
-  const blocks = icalText.split('BEGIN:VEVENT');
+  const text = unfoldIcal(icalText);
+  const blocks = text.split('BEGIN:VEVENT');
 
   for (let i = 1; i < blocks.length; i++) {
     const block = blocks[i].split('END:VEVENT')[0];
     const event = {};
 
     // Extract UID
-    const uidMatch = block.match(/UID:(.+)/);
+    const uidMatch = block.match(/^UID[^:\n]*:(.+)$/m);
     if (uidMatch) event.uid = uidMatch[1].trim();
 
     // Extract SUMMARY
-    const summaryMatch = block.match(/SUMMARY:(.+)/);
-    if (summaryMatch) event.summary = summaryMatch[1].trim();
+    const summaryMatch = block.match(/^SUMMARY[^:\n]*:(.*)$/m);
+    if (summaryMatch) event.summary = summaryMatch[1].trim().replace(/\\,/g, ',').replace(/\\n/gi, ' ');
 
-    // Extract DESCRIPTION (may be multi-line with folding)
-    const descMatch = block.match(/DESCRIPTION:([\s\S]*?)(?=\r?\n[A-Z])/);
+    // Extract DESCRIPTION
+    const descMatch = block.match(/^DESCRIPTION[^:\n]*:(.*)$/m);
     if (descMatch) {
-      // Unfold continuation lines (lines starting with space/tab)
-      const desc = descMatch[1].replace(/\r?\n[ \t]/g, '').trim();
+      const desc = descMatch[1].trim();
       event.description = desc;
 
       // Extract phone last 4 digits from Airbnb format
@@ -230,17 +251,32 @@ function parseIcalEvents(icalText) {
     }
 
     // Extract DTSTART - support VALUE=DATE, datetime with Z, datetime with TZID
-    const startLine = block.match(/DTSTART[^\r\n]*/);
+    const startLine = block.match(/^DTSTART[^\n]*/m);
     if (startLine) {
       const startVal = startLine[0].match(/:(\d{8}(?:T\d{6}Z?)?)/);
       if (startVal) event.checkIn = icalDateToLocal(startVal[1]);
     }
 
     // Extract DTEND
-    const endLine = block.match(/DTEND[^\r\n]*/);
+    const endLine = block.match(/^DTEND[^\n]*/m);
     if (endLine) {
       const endVal = endLine[0].match(/:(\d{8}(?:T\d{6}Z?)?)/);
       if (endVal) event.checkOut = icalDateToLocal(endVal[1]);
+    }
+
+    // Một số feed (Ctrip/Trip.com) dùng DURATION thay cho DTEND
+    if (!event.checkOut && event.checkIn) {
+      const durLine = block.match(/^DURATION[^\n]*:([^\n]+)/m);
+      const days = durLine ? durationToDays(durLine[1].trim()) : null;
+      event.checkOut = addDays(event.checkIn, days || 1);
+    }
+
+    // Bỏ event đã bị huỷ
+    if (/^STATUS[^\n]*:CANCELLED/mi.test(block)) continue;
+
+    // checkOut phải sau checkIn (feed lỗi thì tự bù 1 ngày)
+    if (event.checkIn && event.checkOut && event.checkOut <= event.checkIn) {
+      event.checkOut = addDays(event.checkIn, 1);
     }
 
     if (event.uid && event.checkIn && event.checkOut) {
@@ -250,6 +286,7 @@ function parseIcalEvents(icalText) {
 
   return events;
 }
+
 
 // ============ Export: Public iCal feed for a room ============
 
@@ -470,22 +507,54 @@ async function recordSyncError(sourceId, err) {
   }
 }
 
-async function syncSource(source) {
-  const response = await fetch(source.ical_url, {
-    headers: { 'User-Agent': 'ThanhNhaHouse/1.0' },
-    signal: AbortSignal.timeout(15000),
-  });
-
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+async function fetchIcalText(rawUrl) {
+  // webcal:// là scheme của lịch — đổi sang https để fetch được
+  const url = String(rawUrl || '').trim().replace(/^webcal:\/\//i, 'https://');
+  if (!/^https?:\/\//i.test(url)) {
+    throw new Error('Link iCal không hợp lệ (phải bắt đầu bằng http/https)');
   }
 
-  const icalText = await response.text();
+  let response;
+  try {
+    response = await fetch(url, {
+      redirect: 'follow',
+      headers: {
+        // Một số OTA (Agoda, Ctrip) chặn user-agent lạ
+        'User-Agent': 'Mozilla/5.0 (compatible; ThanhNhaHouse-iCal/1.0)',
+        'Accept': 'text/calendar, text/plain, */*',
+        'Accept-Encoding': 'gzip, deflate',
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (err) {
+    if (err && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw new Error('Hết thời gian chờ khi tải lịch từ OTA (30s)');
+    }
+    throw new Error(`Không kết nối được tới OTA: ${err.message}`);
+  }
+
+  if (!response.ok) {
+    const hint = response.status === 401 || response.status === 403
+      ? ' — link có thể đã hết hạn, hãy lấy link iCal mới từ OTA'
+      : response.status === 404 ? ' — link không tồn tại' : '';
+    throw new Error(`HTTP ${response.status}${hint}`);
+  }
+
+  const text = await response.text();
+  if (!/BEGIN:VCALENDAR/i.test(text)) {
+    throw new Error('Nội dung tải về không phải lịch iCal (có thể link sai hoặc cần đăng nhập)');
+  }
+  return text;
+}
+
+async function syncSource(source) {
+  const icalText = await fetchIcalText(source.ical_url);
   const events = parseIcalEvents(icalText);
+
   const today = getVietnamToday();
 
   // Generic summaries that are NOT real guest names
-  const genericSummaries = ['reserved', 'not available', 'closed', 'blocked', 'airbnb', 'booking.com', 'agoda', 'đã đặt', 'unavailable'];
+  const genericSummaries = ['reserved', 'not available', 'closed', 'blocked', 'airbnb', 'booking.com', 'agoda', 'ctrip', 'trip.com', 'expedia', 'traveloka', 'đã đặt', 'unavailable', 'busy', 'không trống'];
 
   // Keywords indicating a calendar BLOCK (Booking.com "CLOSED - Not available",
   // Airbnb "Not available", etc.). We still create an internal booking for these
@@ -531,7 +600,7 @@ async function syncSource(source) {
     if (Number(b.room_price) > 0 || Number(b.total_amount) > 0 || Number(b.deposit) > 0) return true;
     if (b.guest_phone && b.guest_phone !== 'OTA') return true;
     const name = (b.guest_name || '').toString();
-    if (name && !name.startsWith('🔒') && name !== source.source_name && name !== 'Booking.com' && name !== 'Airbnb' && name !== 'Agoda') return true;
+    if (name && !name.startsWith('🔒') && name !== source.source_name && !['Booking.com','Airbnb','Agoda','Ctrip','Trip.com','Expedia','Traveloka'].includes(name)) return true;
     return false;
   }
 
