@@ -507,18 +507,50 @@ async function recordSyncError(sourceId, err) {
   }
 }
 
-async function syncSource(source) {
-  const response = await fetch(source.ical_url, {
-    headers: { 'User-Agent': 'ThanhNhaHouse/1.0' },
-    signal: AbortSignal.timeout(15000),
-  });
-
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+async function fetchIcalText(rawUrl) {
+  // webcal:// là scheme của lịch — đổi sang https để fetch được
+  const url = String(rawUrl || '').trim().replace(/^webcal:\/\//i, 'https://');
+  if (!/^https?:\/\//i.test(url)) {
+    throw new Error('Link iCal không hợp lệ (phải bắt đầu bằng http/https)');
   }
 
-  const icalText = await response.text();
+  let response;
+  try {
+    response = await fetch(url, {
+      redirect: 'follow',
+      headers: {
+        // Một số OTA (Agoda, Ctrip) chặn user-agent lạ
+        'User-Agent': 'Mozilla/5.0 (compatible; ThanhNhaHouse-iCal/1.0)',
+        'Accept': 'text/calendar, text/plain, */*',
+        'Accept-Encoding': 'gzip, deflate',
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (err) {
+    if (err && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw new Error('Hết thời gian chờ khi tải lịch từ OTA (30s)');
+    }
+    throw new Error(`Không kết nối được tới OTA: ${err.message}`);
+  }
+
+  if (!response.ok) {
+    const hint = response.status === 401 || response.status === 403
+      ? ' — link có thể đã hết hạn, hãy lấy link iCal mới từ OTA'
+      : response.status === 404 ? ' — link không tồn tại' : '';
+    throw new Error(`HTTP ${response.status}${hint}`);
+  }
+
+  const text = await response.text();
+  if (!/BEGIN:VCALENDAR/i.test(text)) {
+    throw new Error('Nội dung tải về không phải lịch iCal (có thể link sai hoặc cần đăng nhập)');
+  }
+  return text;
+}
+
+async function syncSource(source) {
+  const icalText = await fetchIcalText(source.ical_url);
   const events = parseIcalEvents(icalText);
+
   const today = getVietnamToday();
 
   // Generic summaries that are NOT real guest names
