@@ -30,7 +30,7 @@ router.get('/sources', icalController.getSources);
 router.post('/sources', requireAdmin, [
   body('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
   body('sourceName').trim().notEmpty().withMessage('Tên nguồn không được để trống'),
-  body('icalUrl').trim().isURL().withMessage('URL iCal không hợp lệ'),
+  body('icalUrl').trim().isURL({ protocols: ['http', 'https', 'webcal'], require_protocol: true }).withMessage('URL iCal không hợp lệ'),
   validate
 ], icalController.createSource);
 
@@ -38,7 +38,7 @@ router.post('/sources', requireAdmin, [
 router.put('/sources/:id', requireAdmin, [
   param('id').isUUID().withMessage('ID không hợp lệ'),
   body('sourceName').optional().isString().trim().notEmpty().withMessage('Tên nguồn không hợp lệ'),
-  body('icalUrl').optional().isString().trim().isURL().withMessage('URL iCal không hợp lệ'),
+  body('icalUrl').optional().isString().trim().isURL({ protocols: ['http', 'https', 'webcal'], require_protocol: true }).withMessage('URL iCal không hợp lệ'),
   validate
 ], icalController.updateSource);
 

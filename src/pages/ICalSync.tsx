@@ -436,7 +436,7 @@ function writeCalendar_(ss, cal, syncedAt) {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-3xl font-bold">Đồng bộ iCal</h1>
-          <p className="text-muted-foreground mt-1">Đồng bộ lịch phòng với Booking.com, Airbnb, Agoda</p>
+          <p className="text-muted-foreground mt-1">Đồng bộ lịch phòng với Booking.com, Airbnb, Agoda, Ctrip</p>
         </div>
         {isAdmin && (
           <div className="flex gap-2 flex-wrap">
@@ -508,7 +508,7 @@ function writeCalendar_(ss, cal, syncedAt) {
 
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Upload className="h-5 w-5" />Export lịch phòng</CardTitle>
-          <CardDescription>Sao chép link iCal của từng phòng, paste vào Booking.com / Airbnb / Agoda để OTA biết phòng nào đã đặt</CardDescription>
+          <CardDescription>Sao chép link iCal của từng phòng, paste vào Booking.com / Airbnb / Agoda / Ctrip để OTA biết phòng nào đã đặt</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-2">
@@ -550,7 +550,7 @@ function writeCalendar_(ss, cal, syncedAt) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Download className="h-5 w-5" />Import từ OTA</CardTitle>
-          <CardDescription>Nhập link iCal từ Booking.com / Airbnb / Agoda để tự động block phòng khi có booking từ OTA. Nguồn nào <span className="text-destructive font-medium">đỏ</span> là đang sync lỗi — hover để xem chi tiết.</CardDescription>
+          <CardDescription>Nhập link iCal từ Booking.com / Airbnb / Agoda / Ctrip để tự động block phòng khi có booking từ OTA. Nguồn nào <span className="text-destructive font-medium">đỏ</span> là đang sync lỗi — hover để xem chi tiết.</CardDescription>
         </CardHeader>
         <CardContent>
           {sources.length === 0 ? (
@@ -562,7 +562,7 @@ function writeCalendar_(ss, cal, syncedAt) {
           ) : (
             (() => {
               // Nhóm theo tên OTA — thứ tự cố định trước, các nguồn khác đứng sau.
-              const preferredOrder = ['Booking.com', 'Airbnb', 'Agoda'];
+              const preferredOrder = ['Booking.com', 'Airbnb', 'Agoda', 'Ctrip', 'Trip.com'];
               const groups = new Map<string, IcalSource[]>();
               for (const s of sources) {
                 const key = s.source_name || 'Khác';
@@ -748,6 +748,8 @@ function writeCalendar_(ss, cal, syncedAt) {
                   <SelectItem value="Booking.com">Booking.com</SelectItem>
                   <SelectItem value="Airbnb">Airbnb</SelectItem>
                   <SelectItem value="Agoda">Agoda</SelectItem>
+                  <SelectItem value="Ctrip">Ctrip</SelectItem>
+                  <SelectItem value="Trip.com">Trip.com</SelectItem>
                   <SelectItem value="Khác">Khác</SelectItem>
                 </SelectContent>
               </Select>

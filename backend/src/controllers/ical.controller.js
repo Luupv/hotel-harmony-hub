@@ -554,7 +554,7 @@ async function syncSource(source) {
   const today = getVietnamToday();
 
   // Generic summaries that are NOT real guest names
-  const genericSummaries = ['reserved', 'not available', 'closed', 'blocked', 'airbnb', 'booking.com', 'agoda', 'đã đặt', 'unavailable'];
+  const genericSummaries = ['reserved', 'not available', 'closed', 'blocked', 'airbnb', 'booking.com', 'agoda', 'ctrip', 'trip.com', 'expedia', 'traveloka', 'đã đặt', 'unavailable', 'busy', 'không trống'];
 
   // Keywords indicating a calendar BLOCK (Booking.com "CLOSED - Not available",
   // Airbnb "Not available", etc.). We still create an internal booking for these
@@ -600,7 +600,7 @@ async function syncSource(source) {
     if (Number(b.room_price) > 0 || Number(b.total_amount) > 0 || Number(b.deposit) > 0) return true;
     if (b.guest_phone && b.guest_phone !== 'OTA') return true;
     const name = (b.guest_name || '').toString();
-    if (name && !name.startsWith('🔒') && name !== source.source_name && name !== 'Booking.com' && name !== 'Airbnb' && name !== 'Agoda') return true;
+    if (name && !name.startsWith('🔒') && name !== source.source_name && !['Booking.com','Airbnb','Agoda','Ctrip','Trip.com','Expedia','Traveloka'].includes(name)) return true;
     return false;
   }
 
