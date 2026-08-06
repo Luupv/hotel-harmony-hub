@@ -191,13 +191,17 @@ export default function ICalSync() {
     try {
       const { data, error } = await icalApi.syncAll();
       if (error) throw error;
-      const success = data?.results?.filter((r: any) => r.success).length || 0;
-      const failed = data?.results?.filter((r: any) => !r.success).length || 0;
+      // Backend chạy nền và trả 202 -> không có số liệu ngay
+      const results = data?.results as any[] | undefined;
+      const description = results
+        ? `${results.filter(r => r.success).length} nguồn thành công${results.filter(r => !r.success).length ? `, ${results.filter(r => !r.success).length} thất bại` : ''}`
+        : 'Đang đồng bộ nền, kết quả sẽ cập nhật sau ít phút. Dùng nút "Kiểm tra link" nếu nghi ngờ nguồn nào lỗi.';
       toast({
-        title: 'Đồng bộ hoàn tất',
-        description: `${success} nguồn thành công${failed ? `, ${failed} thất bại` : ''}`,
+        title: results ? 'Đồng bộ hoàn tất' : 'Đã bắt đầu đồng bộ',
+        description,
       });
-      fetchData();
+      setTimeout(fetchData, 4000);
+
     } catch (error: any) {
       toast({ variant: 'destructive', title: 'Lỗi', description: error.message });
     } finally {
