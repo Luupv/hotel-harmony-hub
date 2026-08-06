@@ -928,6 +928,57 @@ async function attachBookingToExternal(req, res) {
   }
 }
 
+// ============ Diagnostics: kiểm tra 1 link iCal ============
+// Trả về nguyên trạng những gì đọc được từ feed để biết vì sao booking không về app.
+async function previewSource(req, res) {
+  try {
+    const { id } = req.params;
+    let url = (req.body && req.body.icalUrl) || null;
+    let sourceName = 'Kiểm tra link';
+    if (id) {
+      const rows = await query('SELECT * FROM ical_sources WHERE id = ?', [id]);
+      if (rows.length === 0) return res.status(404).json({ error: 'Không tìm thấy nguồn iCal' });
+      url = rows[0].ical_url;
+      sourceName = rows[0].source_name;
+    }
+    if (!url) return res.status(400).json({ error: 'Thiếu link iCal' });
+
+    const text = await fetchIcalText(url);
+    const events = parseIcalEvents(text);
+    const today = getVietnamToday();
+    const blockKeywords = ['not available', 'unavailable', 'closed', 'blocked'];
+
+    const items = events.map((e) => {
+      const summary = e.summary || '';
+      const isBlock = blockKeywords.some((k) => summary.toLowerCase().includes(k));
+      const isPast = e.checkOut < today;
+      return {
+        uid: e.uid || null,
+        summary: summary || null,
+        checkIn: e.checkIn,
+        checkOut: e.checkOut,
+        type: isBlock ? 'block' : 'booking',
+        skipped: isPast,
+        skipReason: isPast ? 'Đã qua (check-out trước hôm nay)' : null,
+      };
+    }).sort((a, b) => String(a.checkIn).localeCompare(String(b.checkIn)));
+
+    res.json({
+      sourceName,
+      today,
+      bytes: text.length,
+      totalEvents: events.length,
+      usableEvents: items.filter((i) => !i.skipped).length,
+      pastEvents: items.filter((i) => i.skipped).length,
+      blockEvents: items.filter((i) => i.type === 'block' && !i.skipped).length,
+      guestEvents: items.filter((i) => i.type === 'booking' && !i.skipped).length,
+      events: items,
+    });
+  } catch (error) {
+    res.status(400).json({ error: error.message || 'Không kiểm tra được link iCal' });
+  }
+}
+
 module.exports = {
   exportRoomCalendar,
   getExportToken,
@@ -937,6 +988,7 @@ module.exports = {
   deleteSource,
   syncAll,
   syncOne,
+  previewSource,
   syncSource,
   syncSourceWithRetry,
   recordSyncError,
