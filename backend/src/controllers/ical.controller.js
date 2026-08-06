@@ -201,27 +201,48 @@ function icalDateToLocal(rawDate) {
   return null;
 }
 
+// Gỡ "line folding" theo RFC 5545: dòng nối tiếp bắt đầu bằng space/tab phải
+// được nối vào dòng trước. Agoda/Ctrip hay xuất UID rất dài bị gập dòng —
+// nếu không gỡ, UID bị cắt → mỗi lần sync tạo bản ghi mới / mất block.
+function unfoldIcal(text) {
+  return String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/\n[ \t]/g, '');
+}
+
+// DURATION dạng P1D / PT24H0M0S → số ngày (làm tròn lên)
+function durationToDays(raw) {
+  const m = String(raw || '').match(/^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i);
+  if (!m) return null;
+  const weeks = parseInt(m[1] || '0', 10);
+  const days = parseInt(m[2] || '0', 10);
+  const hours = parseInt(m[3] || '0', 10);
+  const total = weeks * 7 + days + (hours > 0 ? Math.ceil(hours / 24) : 0);
+  return total > 0 ? total : 1;
+}
+
 function parseIcalEvents(icalText) {
   const events = [];
-  const blocks = icalText.split('BEGIN:VEVENT');
+  const text = unfoldIcal(icalText);
+  const blocks = text.split('BEGIN:VEVENT');
 
   for (let i = 1; i < blocks.length; i++) {
     const block = blocks[i].split('END:VEVENT')[0];
     const event = {};
 
     // Extract UID
-    const uidMatch = block.match(/UID:(.+)/);
+    const uidMatch = block.match(/^UID[^:\n]*:(.+)$/m);
     if (uidMatch) event.uid = uidMatch[1].trim();
 
     // Extract SUMMARY
-    const summaryMatch = block.match(/SUMMARY:(.+)/);
-    if (summaryMatch) event.summary = summaryMatch[1].trim();
+    const summaryMatch = block.match(/^SUMMARY[^:\n]*:(.*)$/m);
+    if (summaryMatch) event.summary = summaryMatch[1].trim().replace(/\\,/g, ',').replace(/\\n/gi, ' ');
 
-    // Extract DESCRIPTION (may be multi-line with folding)
-    const descMatch = block.match(/DESCRIPTION:([\s\S]*?)(?=\r?\n[A-Z])/);
+    // Extract DESCRIPTION
+    const descMatch = block.match(/^DESCRIPTION[^:\n]*:(.*)$/m);
     if (descMatch) {
-      // Unfold continuation lines (lines starting with space/tab)
-      const desc = descMatch[1].replace(/\r?\n[ \t]/g, '').trim();
+      const desc = descMatch[1].trim();
       event.description = desc;
 
       // Extract phone last 4 digits from Airbnb format
@@ -230,17 +251,32 @@ function parseIcalEvents(icalText) {
     }
 
     // Extract DTSTART - support VALUE=DATE, datetime with Z, datetime with TZID
-    const startLine = block.match(/DTSTART[^\r\n]*/);
+    const startLine = block.match(/^DTSTART[^\n]*/m);
     if (startLine) {
       const startVal = startLine[0].match(/:(\d{8}(?:T\d{6}Z?)?)/);
       if (startVal) event.checkIn = icalDateToLocal(startVal[1]);
     }
 
     // Extract DTEND
-    const endLine = block.match(/DTEND[^\r\n]*/);
+    const endLine = block.match(/^DTEND[^\n]*/m);
     if (endLine) {
       const endVal = endLine[0].match(/:(\d{8}(?:T\d{6}Z?)?)/);
       if (endVal) event.checkOut = icalDateToLocal(endVal[1]);
+    }
+
+    // Một số feed (Ctrip/Trip.com) dùng DURATION thay cho DTEND
+    if (!event.checkOut && event.checkIn) {
+      const durLine = block.match(/^DURATION[^\n]*:([^\n]+)/m);
+      const days = durLine ? durationToDays(durLine[1].trim()) : null;
+      event.checkOut = addDays(event.checkIn, days || 1);
+    }
+
+    // Bỏ event đã bị huỷ
+    if (/^STATUS[^\n]*:CANCELLED/mi.test(block)) continue;
+
+    // checkOut phải sau checkIn (feed lỗi thì tự bù 1 ngày)
+    if (event.checkIn && event.checkOut && event.checkOut <= event.checkIn) {
+      event.checkOut = addDays(event.checkIn, 1);
     }
 
     if (event.uid && event.checkIn && event.checkOut) {
@@ -250,6 +286,7 @@ function parseIcalEvents(icalText) {
 
   return events;
 }
+
 
 // ============ Export: Public iCal feed for a room ============
 
