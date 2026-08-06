@@ -570,6 +570,26 @@ export const icalApi = {
   deleteSource: (id: string) => apiRequest<void>(`/ical/sources/${id}`, { method: 'DELETE' }),
   syncAll: () => apiRequest<any>('/ical/sync', { method: 'POST' }),
   syncOne: (id: string) => apiRequest<any>(`/ical/sync/${id}`, { method: 'POST' }),
+  previewSource: (id: string) =>
+    apiRequest<{
+      sourceName: string;
+      today: string;
+      bytes: number;
+      totalEvents: number;
+      usableEvents: number;
+      pastEvents: number;
+      blockEvents: number;
+      guestEvents: number;
+      events: {
+        uid: string | null;
+        summary: string | null;
+        checkIn: string;
+        checkOut: string;
+        type: 'block' | 'booking';
+        skipped: boolean;
+        skipReason: string | null;
+      }[];
+    }>(`/ical/preview/${id}`, { method: 'POST' }),
   getExternalBookings: (roomId?: string) => {
     const q = roomId ? `?roomId=${roomId}` : '';
     return apiRequest<any[]>(`/ical/external-bookings${q}`);
