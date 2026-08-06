@@ -57,6 +57,12 @@ router.post('/sync/:id', requireAdmin, [
   validate
 ], icalController.syncOne);
 
+// POST /api/ical/preview/:id - kiểm tra link, xem feed trả về những gì (Admin)
+router.post('/preview/:id', requireAdmin, [
+  param('id').isUUID().withMessage('ID không hợp lệ'),
+  validate
+], icalController.previewSource);
+
 // GET /api/ical/holiday-locks - xem trước các mốc lễ đang khóa trên OTA
 router.get('/holiday-locks', icalController.getHolidayLocks);
 
