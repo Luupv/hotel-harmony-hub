@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { CalendarSync, Plus, Trash2, RefreshCw, Copy, Check, ExternalLink, Download, Upload, FileSpreadsheet, Save, AlertCircle, Pencil } from 'lucide-react';
+import { CalendarSync, Plus, Trash2, RefreshCw, Copy, Check, ExternalLink, Download, Upload, FileSpreadsheet, Save, AlertCircle, Pencil, Stethoscope, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 
@@ -68,6 +68,10 @@ export default function ICalSync() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportUrls, setExportUrls] = useState<Record<string, string>>({});
   const [manualCopy, setManualCopy] = useState<{ label: string; url: string } | null>(null);
+  const [previewSource, setPreviewSource] = useState<IcalSource | null>(null);
+  const [previewData, setPreviewData] = useState<any | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
   const [formData, setFormData] = useState({ roomId: '', sourceName: 'Booking.com', icalUrl: '' });
   const { isAdmin } = useAuth();
   const { toast } = useToast();
@@ -400,6 +404,22 @@ function writeCalendar_(ss, cal, syncedAt) {
   };
 
 
+  const handlePreview = async (source: IcalSource) => {
+    setPreviewSource(source);
+    setPreviewData(null);
+    setPreviewError(null);
+    setIsPreviewing(true);
+    try {
+      const { data, error } = await icalApi.previewSource(source.id);
+      if (error) throw error;
+      setPreviewData(data);
+    } catch (error: any) {
+      setPreviewError(error?.message || 'Không kiểm tra được link iCal');
+    } finally {
+      setIsPreviewing(false);
+    }
+  };
+
   const handleSyncOne = async (id: string) => {
     try {
       const { data, error } = await icalApi.syncOne(id);
@@ -652,6 +672,9 @@ function writeCalendar_(ss, cal, syncedAt) {
                                     <Button variant="ghost" size="icon" onClick={() => handleSyncOne(source.id)} title="Đồng bộ">
                                       <RefreshCw className="h-4 w-4" />
                                     </Button>
+                                    <Button variant="ghost" size="icon" onClick={() => handlePreview(source)} title="Kiểm tra link">
+                                      <Stethoscope className="h-4 w-4" />
+                                    </Button>
                                     <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(source)} title="Sửa link">
                                       <Pencil className="h-4 w-4" />
                                     </Button>
@@ -731,6 +754,74 @@ function writeCalendar_(ss, cal, syncedAt) {
           </CardContent>
         </Card>
       )}
+
+      {/* Preview / kiểm tra link */}
+      <Dialog open={!!previewSource} onOpenChange={(o) => { if (!o) { setPreviewSource(null); setPreviewData(null); setPreviewError(null); } }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Kiểm tra link — {previewSource?.source_name}</DialogTitle>
+          </DialogHeader>
+          {isPreviewing ? (
+            <div className="flex items-center gap-2 py-8 justify-center text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Đang tải lịch từ OTA...
+            </div>
+          ) : previewError ? (
+            <div className="p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-sm text-destructive break-all">
+              ⚠️ {previewError}
+            </div>
+          ) : previewData ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className="rounded-lg border p-2">
+                  <p className="text-lg font-semibold">{previewData.totalEvents}</p>
+                  <p className="text-xs text-muted-foreground">Sự kiện trong feed</p>
+                </div>
+                <div className="rounded-lg border p-2">
+                  <p className="text-lg font-semibold">{previewData.usableEvents}</p>
+                  <p className="text-xs text-muted-foreground">Còn hiệu lực</p>
+                </div>
+                <div className="rounded-lg border p-2">
+                  <p className="text-lg font-semibold">{previewData.blockEvents}</p>
+                  <p className="text-xs text-muted-foreground">Khóa phòng</p>
+                </div>
+                <div className="rounded-lg border p-2">
+                  <p className="text-lg font-semibold">{previewData.pastEvents}</p>
+                  <p className="text-xs text-muted-foreground">Đã qua (bỏ)</p>
+                </div>
+              </div>
+              {previewData.totalEvents === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Link tải được nhưng OTA không trả về booking nào. Booking mới có thể chưa xuất hiện trên feed iCal (Booking.com thường trễ vài phút) hoặc link thuộc phòng khác.
+                </p>
+              )}
+              <div className="max-h-80 overflow-auto space-y-2">
+                {previewData.events.map((e: any, i: number) => (
+                  <div key={`${e.uid}-${i}`} className={`p-2 rounded-lg border text-sm ${e.skipped ? 'opacity-60' : ''}`}>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <Badge variant={e.type === 'block' ? 'secondary' : 'default'}>
+                          {e.type === 'block' ? '🔒 Khóa' : 'Khách'}
+                        </Badge>
+                        <span className="truncate">{e.summary || '(không có tiêu đề)'}</span>
+                      </div>
+                      <span className="text-muted-foreground">{formatDate(e.checkIn)} → {formatDate(e.checkOut)}</span>
+                    </div>
+                    {e.skipReason && <p className="text-xs text-muted-foreground mt-1">{e.skipReason}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <DialogFooter>
+            {previewSource && (
+              <Button variant="outline" onClick={() => handlePreview(previewSource)} disabled={isPreviewing}>
+                <RefreshCw className={`h-4 w-4 mr-2 ${isPreviewing ? 'animate-spin' : ''}`} />Tải lại
+              </Button>
+            )}
+            <Button onClick={() => setPreviewSource(null)}>Đóng</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Add Source Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
