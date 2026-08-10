@@ -293,7 +293,7 @@ export default function BookingDetail() {
           ).nights || 1;
           
           // Calculate price per night from actual room_price (preserves custom price)
-          const mainRoomPricePerNight = booking.room_price / originalNights;
+          const mainRoomPricePerNight = Number(booking.room_price || 0) / originalNights;
           
           // Calculate new main room price based on actual nights stayed
           const newMainRoomPrice = Math.round(mainRoomPricePerNight * actualNights);
@@ -342,7 +342,7 @@ export default function BookingDetail() {
           setEarlyMotorbikeTotal(newMotorbikeTotal);
         } catch (error) {
           console.error('Error calculating early checkout price:', error);
-          setEarlyCheckoutPrice(booking.room_price);
+          setEarlyCheckoutPrice(Number(booking.room_price || 0));
           setEarlyAdditionalRoomsPrice(additionalRoomTotal);
           setEarlyMotorbikeTotal(motorbikeTotal);
         } finally {
@@ -351,7 +351,7 @@ export default function BookingDetail() {
       } else {
         // Normal or late checkout
         setIsEarlyCheckout(false);
-        setEarlyCheckoutPrice(booking.room_price);
+        setEarlyCheckoutPrice(Number(booking.room_price || 0));
         setEarlyAdditionalRoomsPrice(additionalRoomTotal);
         setEarlyMotorbikeTotal(motorbikeTotal);
       }
@@ -760,6 +760,12 @@ export default function BookingDetail() {
   const totalDeposit = Number(booking.deposit || 0) + motorbikes.reduce((sum, m) => sum + Number(m.deposit || 0), 0);
   const grandTotal = Number(booking.room_price || 0) + additionalRoomTotal + motorbikeTotal + surchargeTotal;
   const remainingAmount = grandTotal - totalDeposit;
+  const mainRoomPrice = Number(booking.room_price || 0);
+  const checkoutRoomsTotal = isEarlyCheckout
+    ? Number(earlyCheckoutPrice || 0) + Number(earlyAdditionalRoomsPrice || 0) + Number(earlyMotorbikeTotal || 0)
+    : mainRoomPrice + additionalRoomTotal + motorbikeTotal;
+  const checkoutGrandTotal = checkoutRoomsTotal + surchargeTotal;
+  const checkoutRemaining = checkoutGrandTotal - totalDeposit;
 
   // Include current room in the list if not already there
   const availableRooms = booking.room_id && !rooms.find((r) => r.id === booking.room_id)
@@ -1484,10 +1490,10 @@ export default function BookingDetail() {
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Tiền phòng chính</span>
                       <span className="font-medium">
-                        {formatCurrency(isEarlyCheckout ? Math.round(earlyCheckoutPrice) : booking.room_price)}
+                        {formatCurrency(isEarlyCheckout ? Math.round(earlyCheckoutPrice) : mainRoomPrice)}
                       </span>
                     </div>
-                    {isEarlyCheckout && Math.round(earlyCheckoutPrice) !== Math.round(booking.room_price) && (
+                    {isEarlyCheckout && Math.round(earlyCheckoutPrice) !== Math.round(mainRoomPrice) && (
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground pl-4">Giá ban đầu</span>
                         <span className="text-muted-foreground line-through">
@@ -1549,12 +1555,7 @@ export default function BookingDetail() {
                     <div className="flex justify-between text-base font-medium">
                       <span>Tổng cộng</span>
                       <span>
-                        {formatCurrency(
-                          (isEarlyCheckout 
-                            ? earlyCheckoutPrice + earlyAdditionalRoomsPrice + earlyMotorbikeTotal 
-                            : booking.room_price + additionalRoomTotal + motorbikeTotal) + 
-                          surchargeTotal
-                        )}
+                        {formatCurrency(checkoutGrandTotal)}
                       </span>
                     </div>
                     <div className="flex justify-between text-green-600">
@@ -1566,20 +1567,11 @@ export default function BookingDetail() {
                       <div className="flex justify-between items-center">
                         <span className="text-lg font-bold">Còn phải thu</span>
                         <span className={`text-xl font-bold ${
-                          ((isEarlyCheckout 
-                            ? earlyCheckoutPrice + earlyAdditionalRoomsPrice + earlyMotorbikeTotal 
-                            : booking.room_price + additionalRoomTotal + motorbikeTotal) + 
-                            surchargeTotal - totalDeposit) > 0 
+                          checkoutRemaining > 0 
                             ? 'text-destructive' 
                             : 'text-green-600'
                         }`}>
-                          {formatCurrency(
-                            (isEarlyCheckout 
-                              ? earlyCheckoutPrice + earlyAdditionalRoomsPrice + earlyMotorbikeTotal 
-                              : booking.room_price + additionalRoomTotal + motorbikeTotal) + 
-                            surchargeTotal - 
-                            totalDeposit
-                          )}
+                          {formatCurrency(checkoutRemaining)}
                         </span>
                       </div>
                     </div>
@@ -1609,7 +1601,7 @@ export default function BookingDetail() {
                   className="w-full sm:w-auto"
                   onClick={() => performCheckout('checked_out', true)}
                 >
-                  Tính lại ({formatCurrency(earlyCheckoutPrice + earlyAdditionalRoomsPrice + earlyMotorbikeTotal)})
+                  Tính lại ({formatCurrency(Number(earlyCheckoutPrice || 0) + Number(earlyAdditionalRoomsPrice || 0) + Number(earlyMotorbikeTotal || 0))})
                 </Button>
               </>
             ) : (
