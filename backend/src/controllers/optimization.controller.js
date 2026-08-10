@@ -16,6 +16,12 @@ function fmt(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// Phân nhóm phòng: cùng loại phòng VÀ cùng "họ" số phòng (có chữ T / không có T)
+function roomFamily(roomNumber) {
+  const rn = String(roomNumber || '').toUpperCase();
+  return /T/.test(rn) ? 'T' : 'STD';
+}
+
 // Gợi ý tối ưu phòng: nhóm theo room_type, xếp lại để giảm fragmentation.
 // Chỉ đề xuất — không tự đổi.
 async function getSuggestions(req, res) {
@@ -23,7 +29,7 @@ async function getSuggestions(req, res) {
     const today = fmt(new Date());
     const horizonEnd = addDays(today, 60);
 
-    const [rooms, bookings] = await Promise.all([
+    const [rooms, bookings, occupied] = await Promise.all([
       query(`SELECT r.id, r.room_number, r.room_type_id, r.status,
                     rt.name AS room_type_name
              FROM rooms r
@@ -43,25 +49,41 @@ async function getSuggestions(req, res) {
 
     // Nhóm phòng và booking theo room_type_id (bỏ qua NULL type)
     const byType = new Map();
+    const roomGroupKey = new Map(); // roomId -> group key
     for (const r of rooms) {
       if (!r.room_type_id) continue;
-      if (!byType.has(r.room_type_id)) {
-        byType.set(r.room_type_id, {
-          typeId: r.room_type_id,
-          typeName: r.room_type_name || 'Không xác định',
+      const family = roomFamily(r.room_number);
+      const key = `${r.room_type_id}|${family}`;
+      roomGroupKey.set(String(r.id), key);
+      if (!byType.has(key)) {
+        byType.set(key, {
+          typeId: key,
+          typeName: `${r.room_type_name || 'Không xác định'}${family === 'T' ? ' (phòng T)' : ''}`,
           rooms: [],
           bookings: [],
+          blocked: [],
         });
       }
-      byType.get(r.room_type_id).rooms.push(r);
+      byType.get(key).rooms.push(r);
     }
     for (const b of bookings) {
-      if (!b.room_type_id || !byType.has(b.room_type_id)) continue;
-      byType.get(b.room_type_id).bookings.push({
+      const key = roomGroupKey.get(String(b.room_id));
+      if (!key || !byType.has(key)) continue;
+      byType.get(key).bookings.push({
         ...b,
         check_in_date: fmt(b.check_in_date),
         check_out_date: fmt(b.check_out_date),
         room_locked: Number(b.room_locked) === 1,
+      });
+    }
+    // Phòng phụ (booking_rooms) + lịch OTA: coi như phòng đã bị chiếm, không được xếp đè
+    for (const o of occupied) {
+      const key = roomGroupKey.get(String(o.room_id));
+      if (!key || !byType.has(key)) continue;
+      byType.get(key).blocked.push({
+        room_id: o.room_id,
+        check_in_date: fmt(o.check_in_date),
+        check_out_date: fmt(o.check_out_date),
       });
     }
 
@@ -88,7 +110,15 @@ async function getSuggestions(req, res) {
         }
         let best = null;
         let bestGap = Infinity;
+        const blockedFor = (roomId) =>
+          g.blocked.some(
+            (x) =>
+              String(x.room_id) === String(roomId) &&
+              x.check_in_date < b.check_out_date &&
+              x.check_out_date > b.check_in_date
+          );
         for (const r of g.rooms) {
+          if (String(r.id) !== String(b.room_id) && blockedFor(r.id)) continue; // phòng phụ/OTA đang giữ
           const list = roomAssignments.get(r.id);
           const last = list[list.length - 1];
           if (last && last.check_out_date > b.check_in_date) continue; // conflict
