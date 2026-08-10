@@ -247,6 +247,23 @@ async function applyMove(req, res) {
     if (booking.status === 'cancelled' || booking.status === 'checked_out') {
       return res.status(400).json({ error: 'Booking không còn hoạt động' });
     }
+    // Chỉ cho đổi sang phòng cùng loại và cùng "họ" số phòng (T ↔ T, thường ↔ thường)
+    const roomPair = await query(
+      `SELECT id, room_number, room_type_id FROM rooms WHERE id IN (?, ?)`,
+      [booking.room_id, to_room_id]
+    );
+    const fromRoom = roomPair.find((r) => String(r.id) === String(booking.room_id));
+    const toRoom = roomPair.find((r) => String(r.id) === String(to_room_id));
+    if (!toRoom) return res.status(404).json({ error: 'Không tìm thấy phòng đích' });
+    if (fromRoom) {
+      if (String(fromRoom.room_type_id) !== String(toRoom.room_type_id)) {
+        return res.status(400).json({ error: 'Chỉ được đổi sang phòng cùng loại' });
+      }
+      if (roomFamily(fromRoom.room_number) !== roomFamily(toRoom.room_number)) {
+        return res.status(400).json({ error: 'Chỉ được đổi giữa các phòng cùng nhóm (T ↔ T)' });
+      }
+    }
+
     const ci = fmt(booking.check_in_date);
     const co = fmt(booking.check_out_date);
 
