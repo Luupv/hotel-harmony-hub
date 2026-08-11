@@ -120,9 +120,92 @@ async function deleteRoomType(req, res) {
   }
 }
 
+/**
+ * GET /api/room-types/availability?date=YYYY-MM-DD
+ * Trả về từng hạng phòng: danh sách phòng, phòng nào đã kín trong đêm đó,
+ * và số phòng còn trống.
+ */
+async function getAvailability(req, res) {
+  try {
+    const date = (req.query.date || '').slice(0, 10) ||
+      new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+
+    const [types, rooms, occupied] = await Promise.all([
+      query('SELECT id, name, base_price, description FROM room_types ORDER BY name ASC'),
+      query(
+        `SELECT id, room_number, room_type_id, status FROM rooms ORDER BY room_number ASC`
+      ),
+      query(
+        `SELECT DISTINCT room_id FROM (
+           SELECT room_id FROM bookings
+            WHERE room_id IS NOT NULL
+              AND status NOT IN ('cancelled', 'checked_out')
+              AND DATE(check_in_date) <= DATE(?) AND DATE(check_out_date) > DATE(?)
+           UNION ALL
+           SELECT br.room_id FROM booking_rooms br
+             INNER JOIN bookings b ON br.booking_id = b.id
+            WHERE b.status NOT IN ('cancelled', 'checked_out')
+              AND DATE(b.check_in_date) <= DATE(?) AND DATE(b.check_out_date) > DATE(?)
+           UNION ALL
+           SELECT room_id FROM external_bookings
+            WHERE DATE(check_in_date) <= DATE(?) AND DATE(check_out_date) > DATE(?)
+         ) t WHERE room_id IS NOT NULL`,
+        [date, date, date, date, date, date]
+      ),
+    ]);
+
+    const busy = new Set(occupied.map((r) => String(r.room_id)));
+
+    const buildRooms = (list) =>
+      list.map((r) => ({
+        id: r.id,
+        room_number: r.room_number,
+        status: r.status,
+        occupied: busy.has(String(r.id)),
+      }));
+
+    const result = types.map((t) => {
+      const list = buildRooms(rooms.filter((r) => String(r.room_type_id) === String(t.id)));
+      const maintenance = list.filter((r) => r.status === 'maintenance').length;
+      const occupiedCount = list.filter((r) => r.status !== 'maintenance' && r.occupied).length;
+      return {
+        ...t,
+        rooms: list,
+        total: list.length,
+        maintenance,
+        occupied: occupiedCount,
+        available: list.length - maintenance - occupiedCount,
+      };
+    });
+
+    const unassigned = buildRooms(rooms.filter((r) => !r.room_type_id));
+    if (unassigned.length) {
+      const maintenance = unassigned.filter((r) => r.status === 'maintenance').length;
+      const occupiedCount = unassigned.filter((r) => r.status !== 'maintenance' && r.occupied).length;
+      result.push({
+        id: 'unassigned',
+        name: 'Chưa gán hạng phòng',
+        base_price: 0,
+        description: null,
+        rooms: unassigned,
+        total: unassigned.length,
+        maintenance,
+        occupied: occupiedCount,
+        available: unassigned.length - maintenance - occupiedCount,
+      });
+    }
+
+    res.json({ date, roomTypes: result });
+  } catch (error) {
+    console.error('Get room type availability error:', error);
+    res.status(500).json({ error: 'Lỗi lấy tình trạng hạng phòng' });
+  }
+}
+
 module.exports = {
   getAll,
   getById,
+  getAvailability,
   create,
   update,
   delete: deleteRoomType
