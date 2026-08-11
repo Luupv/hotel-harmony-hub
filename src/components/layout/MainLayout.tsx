@@ -10,7 +10,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/dashboard': 'Tổng quan',
   '/calendar': 'Lịch',
   '/rooms': 'Phòng',
-  '/room-types': 'Loại phòng',
+  '/room-types': 'Hạng phòng',
   '/motorbikes': 'Xe máy',
   '/bookings': 'Booking',
   '/bookings/new': 'Tạo booking',
@@ -36,7 +36,7 @@ function LoadingScreen() {
 }
 
 export function MainLayout() {
-  const { user, isLoading, profile, isHousekeeping } = useAuth();
+  const { user, isLoading, profile, isHousekeeping, isRoomTypeViewer } = useAuth();
   const location = useLocation();
 
   const pageTitle = useMemo(() => {
@@ -53,6 +53,11 @@ export function MainLayout() {
   // Tài khoản buồng phòng chỉ được vào trang Tình trạng phòng
   if (isHousekeeping && location.pathname !== '/room-status') {
     return <Navigate to="/room-status" replace />;
+  }
+
+  // Tài khoản chỉ xem hạng phòng
+  if (isRoomTypeViewer && location.pathname !== '/room-types') {
+    return <Navigate to="/room-types" replace />;
   }
 
   if (profile.is_active === false) {

@@ -41,7 +41,7 @@ const mainNavItems = [
   { title: 'Tổng quan', url: '/dashboard', icon: LayoutDashboard },
   { title: 'Lịch', url: '/calendar', icon: Calendar },
   { title: 'Phòng', url: '/rooms', icon: BedDouble },
-  { title: 'Loại phòng', url: '/room-types', icon: Layers },
+  { title: 'Hạng phòng', url: '/room-types', icon: Layers },
   { title: 'Xe máy', url: '/motorbikes', icon: Bike },
   { title: 'Booking', url: '/bookings', icon: ClipboardList },
   { title: 'Booking OTA', url: '/ota-bookings', icon: Bell },
@@ -63,7 +63,7 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === 'collapsed';
   const location = useLocation();
-  const { profile, isAdmin, isHousekeeping, signOut } = useAuth();
+  const { profile, isAdmin, isHousekeeping, isRoomTypeViewer, signOut } = useAuth();
 
   const isActive = (path: string) => location.pathname === path;
 
@@ -130,6 +130,8 @@ export function AppSidebar() {
             <SidebarMenu className="gap-0.5">
               {(isHousekeeping
                 ? mainNavItems.filter((i) => i.url === '/room-status')
+                : isRoomTypeViewer
+                ? mainNavItems.filter((i) => i.url === '/room-types')
                 : mainNavItems
               ).map(renderItem)}
             </SidebarMenu>

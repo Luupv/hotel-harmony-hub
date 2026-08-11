@@ -107,4 +107,5 @@ export const roleLabels: Record<string, string> = {
   viewer: 'Chỉ xem toàn bộ',
   collaborator: 'Cộng tác viên',
   housekeeping: 'Buồng phòng',
+  roomtype_viewer: 'Chỉ xem hạng phòng',
 };
