@@ -11,6 +11,10 @@ router.use(authenticate);
 // GET /api/room-types
 router.get('/', roomTypeController.getAll);
 
+// GET /api/room-types/availability?date=YYYY-MM-DD
+router.get('/availability', roomTypeController.getAvailability);
+
+
 // GET /api/room-types/:id
 router.get('/:id', [
   param('id').isUUID().withMessage('ID không hợp lệ'),
