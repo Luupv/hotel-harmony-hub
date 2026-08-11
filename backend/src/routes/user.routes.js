@@ -18,7 +18,7 @@ router.post('/', requireAdmin, [
     .isLength({ min: 3, max: 50 }).withMessage('Tên đăng nhập phải từ 3-50 ký tự'),
   body('password').isLength({ min: 6 }).withMessage('Mật khẩu phải ít nhất 6 ký tự'),
   body('fullName').trim().notEmpty().withMessage('Họ tên không được để trống'),
-  body('role').isIn(['admin', 'staff', 'viewer', 'collaborator', 'housekeeping']).withMessage('Role phải là admin, staff, viewer, collaborator hoặc housekeeping'),
+  body('role').isIn(['admin', 'staff', 'viewer', 'collaborator', 'housekeeping', 'roomtype_viewer']).withMessage('Role phải là admin, staff, viewer, collaborator , housekeeping hoặc roomtype_viewer'),
   validate
 ], userController.createUser);
 
@@ -27,7 +27,7 @@ router.put('/:id', requireAdmin, [
   param('id').isUUID().withMessage('ID không hợp lệ'),
   body('fullName').optional().trim().notEmpty().withMessage('Họ tên không được để trống'),
   body('isActive').optional().isBoolean().withMessage('isActive phải là boolean'),
-  body('role').optional().isIn(['admin', 'staff', 'viewer', 'collaborator', 'housekeeping']).withMessage('Role phải là admin, staff, viewer, collaborator hoặc housekeeping'),
+  body('role').optional().isIn(['admin', 'staff', 'viewer', 'collaborator', 'housekeeping', 'roomtype_viewer']).withMessage('Role phải là admin, staff, viewer, collaborator , housekeeping hoặc roomtype_viewer'),
   validate
 ], userController.updateUser);
 

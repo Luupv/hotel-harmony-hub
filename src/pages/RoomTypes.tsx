@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { roomTypesApi } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Dialog,
   DialogContent,
@@ -31,7 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Plus, Pencil, Trash2, Layers } from 'lucide-react';
+import { Plus, Pencil, Trash2, Layers, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { formatCurrency } from '@/lib/constants';
 
@@ -40,6 +42,29 @@ interface RoomType {
   name: string;
   description: string | null;
   base_price: number;
+}
+
+interface AvailabilityRoom {
+  id: string;
+  room_number: string;
+  status: string;
+  occupied: boolean;
+}
+
+interface AvailabilityType {
+  id: string;
+  name: string;
+  base_price: number;
+  description: string | null;
+  rooms: AvailabilityRoom[];
+  total: number;
+  maintenance: number;
+  occupied: number;
+  available: number;
+}
+
+function todayVN() {
+  return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 export default function RoomTypes() {
@@ -54,7 +79,10 @@ export default function RoomTypes() {
     description: '',
     base_price: '',
   });
-  const { isAdmin } = useAuth();
+  const [date, setDate] = useState(todayVN());
+  const [availability, setAvailability] = useState<AvailabilityType[]>([]);
+  const [isLoadingAvail, setIsLoadingAvail] = useState(true);
+  const { isAdmin, isRoomTypeViewer } = useAuth();
   const { toast } = useToast();
 
   const fetchData = async () => {
@@ -68,9 +96,30 @@ export default function RoomTypes() {
     }
   };
 
+  const fetchAvailability = useCallback(async (d: string) => {
+    setIsLoadingAvail(true);
+    try {
+      const { data, error } = await roomTypesApi.getAvailability(d);
+      if (error) throw error;
+      setAvailability((data?.roomTypes || []) as AvailabilityType[]);
+    } catch (error: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Lỗi',
+        description: error?.message || 'Không tải được tình trạng hạng phòng',
+      });
+    } finally {
+      setIsLoadingAvail(false);
+    }
+  }, [toast]);
+
   useEffect(() => {
     fetchData();
   }, []);
+
+  useEffect(() => {
+    fetchAvailability(date);
+  }, [date, fetchAvailability]);
 
   const openCreateDialog = () => {
     setEditingType(null);
@@ -93,7 +142,7 @@ export default function RoomTypes() {
       toast({
         variant: 'destructive',
         title: 'Lỗi',
-        description: 'Vui lòng nhập tên loại phòng',
+        description: 'Vui lòng nhập tên hạng phòng',
       });
       return;
     }
@@ -108,20 +157,21 @@ export default function RoomTypes() {
       if (editingType) {
         const { error } = await roomTypesApi.update(editingType.id, apiData);
         if (error) throw error;
-        toast({ title: 'Thành công', description: 'Đã cập nhật loại phòng' });
+        toast({ title: 'Thành công', description: 'Đã cập nhật hạng phòng' });
       } else {
         const { error } = await roomTypesApi.create(apiData);
         if (error) throw error;
-        toast({ title: 'Thành công', description: 'Đã thêm loại phòng mới' });
+        toast({ title: 'Thành công', description: 'Đã thêm hạng phòng mới' });
       }
 
       setIsDialogOpen(false);
       fetchData();
+      fetchAvailability(date);
     } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'Lỗi',
-        description: error.message || 'Không thể lưu loại phòng',
+        description: error.message || 'Không thể lưu hạng phòng',
       });
     }
   };
@@ -132,114 +182,213 @@ export default function RoomTypes() {
     try {
       const { error } = await roomTypesApi.delete(deletingType.id);
       if (error) throw error;
-      toast({ title: 'Thành công', description: 'Đã xóa loại phòng' });
+      toast({ title: 'Thành công', description: 'Đã xóa hạng phòng' });
       setIsDeleteDialogOpen(false);
       fetchData();
+      fetchAvailability(date);
     } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'Lỗi',
-        description: error.message || 'Không thể xóa loại phòng',
+        description: error.message || 'Không thể xóa hạng phòng',
       });
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Loại phòng</h1>
-        <Skeleton className="h-[300px]" />
+  const availabilityView = (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="avail-date">Ngày</Label>
+          <Input
+            id="avail-date"
+            type="date"
+            className="w-[180px]"
+            value={date}
+            onChange={(e) => setDate(e.target.value || todayVN())}
+          />
+        </div>
+        <Button variant="outline" onClick={() => fetchAvailability(date)}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Làm mới
+        </Button>
       </div>
-    );
-  }
+
+      {isLoadingAvail ? (
+        <Skeleton className="h-[280px]" />
+      ) : availability.length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center text-muted-foreground">
+            Chưa có hạng phòng nào
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {availability.map((t) => (
+            <Card key={t.id}>
+              <CardHeader className="pb-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <CardTitle className="truncate">{t.name}</CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      {t.total} phòng · {formatCurrency(t.base_price)}/đêm
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div
+                      className={
+                        t.available > 0
+                          ? 'text-3xl font-bold text-success'
+                          : 'text-3xl font-bold text-destructive'
+                      }
+                    >
+                      {t.available}
+                    </div>
+                    <p className="text-xs text-muted-foreground">còn trống</p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Đã kín: {t.occupied}
+                  {t.maintenance > 0 ? ` · Bảo trì: ${t.maintenance}` : ''}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {t.rooms.map((r) => (
+                    <Badge
+                      key={r.id}
+                      variant={
+                        r.status === 'maintenance'
+                          ? 'outline'
+                          : r.occupied
+                          ? 'destructive'
+                          : 'secondary'
+                      }
+                      className="font-mono"
+                      title={
+                        r.status === 'maintenance'
+                          ? 'Bảo trì'
+                          : r.occupied
+                          ? 'Đã có khách'
+                          : 'Trống'
+                      }
+                    >
+                      {r.room_number}
+                    </Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const listView = isLoading ? (
+    <Skeleton className="h-[300px]" />
+  ) : (
+    <Card>
+      <CardContent className="p-0">
+        {roomTypes.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12">
+            <Layers className="h-12 w-12 text-muted-foreground mb-4" />
+            <p className="text-muted-foreground">Chưa có hạng phòng nào</p>
+            {isAdmin && (
+              <Button className="mt-4" onClick={openCreateDialog}>
+                Thêm hạng phòng đầu tiên
+              </Button>
+            )}
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tên hạng phòng</TableHead>
+                <TableHead>Mô tả</TableHead>
+                <TableHead>Giá cơ bản</TableHead>
+                {isAdmin && <TableHead className="text-right">Thao tác</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {roomTypes.map((type) => (
+                <TableRow key={type.id}>
+                  <TableCell className="font-medium">{type.name}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {type.description || '-'}
+                  </TableCell>
+                  <TableCell className="text-primary font-medium">
+                    {formatCurrency(type.base_price)}/đêm
+                  </TableCell>
+                  {isAdmin && (
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => openEditDialog(type)}>
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => {
+                            setDeletingType(type);
+                            setIsDeleteDialogOpen(true);
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Loại phòng</h1>
+        <h1 className="text-3xl font-bold">Hạng phòng</h1>
         {isAdmin && (
           <Button onClick={openCreateDialog}>
             <Plus className="h-4 w-4 mr-2" />
-            Thêm loại phòng
+            Thêm hạng phòng
           </Button>
         )}
       </div>
 
-      <Card>
-        <CardContent className="p-0">
-          {roomTypes.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12">
-              <Layers className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground">Chưa có loại phòng nào</p>
-              {isAdmin && (
-                <Button className="mt-4" onClick={openCreateDialog}>
-                  Thêm loại phòng đầu tiên
-                </Button>
-              )}
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tên loại phòng</TableHead>
-                  <TableHead>Mô tả</TableHead>
-                  <TableHead>Giá cơ bản</TableHead>
-                  {isAdmin && <TableHead className="text-right">Thao tác</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {roomTypes.map((type) => (
-                  <TableRow key={type.id}>
-                    <TableCell className="font-medium">{type.name}</TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {type.description || '-'}
-                    </TableCell>
-                    <TableCell className="text-primary font-medium">
-                      {formatCurrency(type.base_price)}/đêm
-                    </TableCell>
-                    {isAdmin && (
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openEditDialog(type)}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => {
-                              setDeletingType(type);
-                              setIsDeleteDialogOpen(true);
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      {isRoomTypeViewer ? (
+        availabilityView
+      ) : (
+        <Tabs defaultValue="availability">
+          <TabsList>
+            <TabsTrigger value="availability">Phòng trống</TabsTrigger>
+            <TabsTrigger value="list">Danh sách hạng phòng</TabsTrigger>
+          </TabsList>
+          <TabsContent value="availability" className="mt-4">
+            {availabilityView}
+          </TabsContent>
+          <TabsContent value="list" className="mt-4">
+            {listView}
+          </TabsContent>
+        </Tabs>
+      )}
 
       {/* Create/Edit Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {editingType ? 'Chỉnh sửa loại phòng' : 'Thêm loại phòng mới'}
+              {editingType ? 'Chỉnh sửa hạng phòng' : 'Thêm hạng phòng mới'}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="name">Tên loại phòng *</Label>
+              <Label htmlFor="name">Tên hạng phòng *</Label>
               <Input
                 id="name"
                 placeholder="VD: Phòng đơn, Phòng đôi, VIP..."
@@ -251,7 +400,7 @@ export default function RoomTypes() {
               <Label htmlFor="description">Mô tả</Label>
               <Input
                 id="description"
-                placeholder="Mô tả ngắn về loại phòng..."
+                placeholder="Mô tả ngắn về hạng phòng..."
                 value={formData.description}
                 onChange={(e) =>
                   setFormData({ ...formData, description: e.target.value })
@@ -286,9 +435,9 @@ export default function RoomTypes() {
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Xác nhận xóa loại phòng?</AlertDialogTitle>
+            <AlertDialogTitle>Xác nhận xóa hạng phòng?</AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn có chắc muốn xóa loại phòng "{deletingType?.name}"? Hành động này
+              Bạn có chắc muốn xóa hạng phòng "{deletingType?.name}"? Hành động này
               không thể hoàn tác.
             </AlertDialogDescription>
           </AlertDialogHeader>

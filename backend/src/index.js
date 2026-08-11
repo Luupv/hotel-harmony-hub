@@ -31,6 +31,7 @@ const { auditLogger } = require('./middleware/audit.middleware');
 const { scheduleWebhookSync, ensureSettingsTable } = require('./controllers/webhook.controller');
 const { ensureHousekeepingSchema } = require('./controllers/housekeeping.controller');
 const { ensureBookingTimeSchema } = require('./utils/ensureBookingTimeSchema');
+const { ensureUserRoleSchema } = require('./utils/ensureUserRoleSchema');
 
 
 const app = express();
@@ -182,6 +183,13 @@ async function startServer() {
       else console.log('🕒 Cột giờ check-in/out sẵn sàng');
     } catch (err) {
       console.error('⚠️ Không kiểm tra được cột giờ bookings:', err.message || err);
+    }
+
+    try {
+      const rr = await ensureUserRoleSchema();
+      if (rr.changed) console.log('👤 Đã cập nhật danh sách role:', (rr.added || []).join(', '));
+    } catch (err) {
+      console.error('⚠️ Không cập nhật được enum role:', err.message || err);
     }
 
     try {

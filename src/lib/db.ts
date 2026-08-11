@@ -377,6 +377,8 @@ export const roomsApi = {
 // ============ Room Types API ============
 export const roomTypesApi = {
   getAll: () => apiRequest<any[]>('/room-types'),
+  getAvailability: (date: string) =>
+    apiRequest<{ date: string; roomTypes: any[] }>(`/room-types/availability?date=${encodeURIComponent(date)}`),
   create: (data: any) => apiRequest<any>('/room-types', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => apiRequest<any>(`/room-types/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: string) => apiRequest<void>(`/room-types/${id}`, { method: 'DELETE' }),

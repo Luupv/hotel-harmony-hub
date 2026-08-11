@@ -46,7 +46,7 @@ import { useToast } from '@/hooks/use-toast';
 import { roleLabels, formatDateTime } from '@/lib/constants';
 import { Navigate } from 'react-router-dom';
 
-type AppRole = 'admin' | 'staff' | 'viewer' | 'collaborator' | 'housekeeping';
+type AppRole = 'admin' | 'staff' | 'viewer' | 'collaborator' | 'housekeeping' | 'roomtype_viewer';
 
 interface StaffMember {
   id: string;
@@ -378,6 +378,7 @@ export default function Staff() {
                   <SelectItem value="viewer">Chỉ xem toàn bộ</SelectItem>
                   <SelectItem value="collaborator">Cộng tác viên (ẩn giá + SĐT)</SelectItem>
                   <SelectItem value="housekeeping">Buồng phòng (chỉ tình trạng phòng)</SelectItem>
+                  <SelectItem value="roomtype_viewer">Chỉ xem hạng phòng (phòng trống)</SelectItem>
                   <SelectItem value="admin">Quản trị viên</SelectItem>
                 </SelectContent>
               </Select>
@@ -420,6 +421,7 @@ export default function Staff() {
                   <SelectItem value="viewer">Chỉ xem toàn bộ</SelectItem>
                   <SelectItem value="collaborator">Cộng tác viên (ẩn giá + SĐT)</SelectItem>
                   <SelectItem value="housekeeping">Buồng phòng (chỉ tình trạng phòng)</SelectItem>
+                  <SelectItem value="roomtype_viewer">Chỉ xem hạng phòng (phòng trống)</SelectItem>
                   <SelectItem value="admin">Quản trị viên</SelectItem>
                 </SelectContent>
               </Select>
