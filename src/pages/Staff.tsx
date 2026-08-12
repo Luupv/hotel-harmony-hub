@@ -378,7 +378,7 @@ export default function Staff() {
                   <SelectItem value="viewer">Chỉ xem toàn bộ</SelectItem>
                   <SelectItem value="collaborator">Cộng tác viên (ẩn giá + SĐT)</SelectItem>
                   <SelectItem value="housekeeping">Buồng phòng (chỉ tình trạng phòng)</SelectItem>
-                  <SelectItem value="roomtype_viewer">Chỉ xem hạng phòng (phòng trống)</SelectItem>
+                  <SelectItem value="roomtype_viewer">Đối tác OTA (chỉ xem phòng trống)</SelectItem>
                   <SelectItem value="admin">Quản trị viên</SelectItem>
                 </SelectContent>
               </Select>
@@ -421,7 +421,7 @@ export default function Staff() {
                   <SelectItem value="viewer">Chỉ xem toàn bộ</SelectItem>
                   <SelectItem value="collaborator">Cộng tác viên (ẩn giá + SĐT)</SelectItem>
                   <SelectItem value="housekeeping">Buồng phòng (chỉ tình trạng phòng)</SelectItem>
-                  <SelectItem value="roomtype_viewer">Chỉ xem hạng phòng (phòng trống)</SelectItem>
+                  <SelectItem value="roomtype_viewer">Đối tác OTA (chỉ xem phòng trống)</SelectItem>
                   <SelectItem value="admin">Quản trị viên</SelectItem>
                 </SelectContent>
               </Select>

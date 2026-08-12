@@ -14,6 +14,9 @@ router.get('/', roomTypeController.getAll);
 // GET /api/room-types/availability?date=YYYY-MM-DD
 router.get('/availability', roomTypeController.getAvailability);
 
+// GET /api/room-types/availability-range?start=YYYY-MM-DD&days=30
+router.get('/availability-range', roomTypeController.getAvailabilityRange);
+
 
 // GET /api/room-types/:id
 router.get('/:id', [

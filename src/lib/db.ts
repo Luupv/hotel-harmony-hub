@@ -379,6 +379,10 @@ export const roomTypesApi = {
   getAll: () => apiRequest<any[]>('/room-types'),
   getAvailability: (date: string) =>
     apiRequest<{ date: string; roomTypes: any[] }>(`/room-types/availability?date=${encodeURIComponent(date)}`),
+  getAvailabilityRange: (start: string, days = 30) =>
+    apiRequest<{ start: string; end: string; dates: string[]; roomTypes: any[] }>(
+      `/room-types/availability-range?start=${encodeURIComponent(start)}&days=${days}`
+    ),
   create: (data: any) => apiRequest<any>('/room-types', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => apiRequest<any>(`/room-types/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: string) => apiRequest<void>(`/room-types/${id}`, { method: 'DELETE' }),
