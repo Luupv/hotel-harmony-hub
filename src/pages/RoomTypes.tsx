@@ -176,7 +176,7 @@ export default function RoomTypes() {
 
       setIsDialogOpen(false);
       fetchData();
-      fetchAvailability(date);
+      fetchAvailability(days);
     } catch (error: any) {
       toast({
         variant: 'destructive',
@@ -195,7 +195,7 @@ export default function RoomTypes() {
       toast({ title: 'Thành công', description: 'Đã xóa hạng phòng' });
       setIsDeleteDialogOpen(false);
       fetchData();
-      fetchAvailability(date);
+      fetchAvailability(days);
     } catch (error: any) {
       toast({
         variant: 'destructive',
@@ -205,27 +205,32 @@ export default function RoomTypes() {
     }
   };
 
+  const fullDates = dates.filter((d) =>
+    availability.length > 0 &&
+    availability.every((t) => (t.days.find((x) => x.date === d)?.available ?? 0) === 0)
+  );
+
   const availabilityView = (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <Label htmlFor="avail-date">Ngày</Label>
-          <Input
-            id="avail-date"
-            type="date"
-            className="w-[180px]"
-            value={date}
-            onChange={(e) => setDate(e.target.value || todayVN())}
-          />
-        </div>
-        <Button variant="outline" onClick={() => fetchAvailability(date)}>
+      <div className="flex flex-wrap items-center gap-2">
+        {[14, 30, 60].map((n) => (
+          <Button
+            key={n}
+            size="sm"
+            variant={days === n ? 'default' : 'outline'}
+            onClick={() => setDays(n)}
+          >
+            {n} ngày
+          </Button>
+        ))}
+        <Button variant="outline" size="sm" onClick={() => fetchAvailability(days)}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Làm mới
         </Button>
       </div>
 
       {isLoadingAvail ? (
-        <Skeleton className="h-[280px]" />
+        <Skeleton className="h-[400px]" />
       ) : availability.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-muted-foreground">
@@ -233,67 +238,88 @@ export default function RoomTypes() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {availability.map((t) => (
-            <Card key={t.id}>
+        <>
+          {fullDates.length > 0 && (
+            <Card className="border-l-4 border-l-destructive">
               <CardHeader className="pb-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <CardTitle className="truncate">{t.name}</CardTitle>
-                    <p className="text-sm text-muted-foreground">
-                      {t.total} phòng · {formatCurrency(t.base_price)}/đêm
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div
-                      className={
-                        t.available > 0
-                          ? 'text-3xl font-bold text-success'
-                          : 'text-3xl font-bold text-destructive'
-                      }
-                    >
-                      {t.available}
-                    </div>
-                    <p className="text-xs text-muted-foreground">còn trống</p>
-                  </div>
-                </div>
+                <CardTitle className="text-base">
+                  Ngày hết phòng ({fullDates.length})
+                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="text-xs text-muted-foreground">
-                  Đã kín: {t.occupied}
-                  {t.maintenance > 0 ? ` · Bảo trì: ${t.maintenance}` : ''}
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {t.rooms.map((r) => (
-                    <Badge
-                      key={r.id}
-                      variant={
-                        r.status === 'maintenance'
-                          ? 'outline'
-                          : r.occupied
-                          ? 'destructive'
-                          : 'secondary'
-                      }
-                      className="font-mono"
-                      title={
-                        r.status === 'maintenance'
-                          ? 'Bảo trì'
-                          : r.occupied
-                          ? 'Đã có khách'
-                          : 'Trống'
-                      }
-                    >
-                      {r.room_number}
-                    </Badge>
-                  ))}
-                </div>
+              <CardContent className="flex flex-wrap gap-1.5">
+                {fullDates.map((d) => (
+                  <Badge key={d} variant="destructive" className="font-mono">
+                    {formatDay(d)}
+                  </Badge>
+                ))}
               </CardContent>
             </Card>
-          ))}
-        </div>
+          )}
+
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="sticky left-0 bg-background z-10 min-w-[120px]">
+                      Ngày
+                    </TableHead>
+                    {availability.map((t) => (
+                      <TableHead key={t.id} className="text-center whitespace-nowrap">
+                        {t.name}
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {t.total} phòng · {formatCurrency(t.base_price)}
+                        </span>
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {dates.map((d) => {
+                    const isFull = fullDates.includes(d);
+                    return (
+                      <TableRow key={d} className={isFull ? 'bg-destructive/10' : undefined}>
+                        <TableCell className="sticky left-0 bg-background font-medium whitespace-nowrap">
+                          {formatDay(d)}
+                          {isFull && (
+                            <Badge variant="destructive" className="ml-2 text-[10px]">
+                              Hết phòng
+                            </Badge>
+                          )}
+                        </TableCell>
+                        {availability.map((t) => {
+                          const day = t.days.find((x) => x.date === d);
+                          const avail = day?.available ?? 0;
+                          return (
+                            <TableCell
+                              key={t.id}
+                              className="text-center"
+                              title={avail > 0 ? `Trống: ${day?.rooms.join(', ')}` : 'Hết phòng'}
+                            >
+                              <span
+                                className={
+                                  avail > 0
+                                    ? 'font-semibold text-success'
+                                    : 'font-semibold text-destructive'
+                                }
+                              >
+                                {avail}
+                              </span>
+                            </TableCell>
+                          );
+                        })}
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </>
       )}
     </div>
   );
+
 
   const listView = isLoading ? (
     <Skeleton className="h-[300px]" />
