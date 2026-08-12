@@ -101,6 +101,33 @@ export default function ICalSync() {
     }
   };
 
+  const handleToggleHolidayLock = async (key: string, enabled: boolean) => {
+    setTogglingLock(key);
+    const prev = holidayLocks;
+    setHolidayLocks((list) => list.map((h) => (h.key === key ? { ...h, enabled } : h)));
+    try {
+      const { error } = await icalApi.setHolidayLock(key, enabled);
+      if (error) throw new Error(error);
+      toast({
+        title: enabled ? 'Đã bật chặn lễ' : 'Đã tắt chặn lễ',
+        description: enabled
+          ? 'Mốc lễ này sẽ được chèn vào feed iCal để chặn OTA.'
+          : 'Mốc lễ này không còn chặn lịch trên OTA.',
+      });
+    } catch (e: any) {
+      setHolidayLocks(prev);
+      toast({
+        variant: 'destructive',
+        title: 'Lỗi',
+        description: e?.message || 'Không cập nhật được khóa lễ',
+      });
+    } finally {
+      setTogglingLock(null);
+    }
+  };
+
+
+
 
   useEffect(() => { fetchData(); }, []);
 
