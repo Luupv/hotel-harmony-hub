@@ -107,7 +107,7 @@ export default function ICalSync() {
     setHolidayLocks((list) => list.map((h) => (h.key === key ? { ...h, enabled } : h)));
     try {
       const { error } = await icalApi.setHolidayLock(key, enabled);
-      if (error) throw new Error(error);
+      if (error) throw error;
       toast({
         title: enabled ? 'Đã bật chặn lễ' : 'Đã tắt chặn lễ',
         description: enabled
