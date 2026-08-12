@@ -557,6 +557,50 @@ function writeCalendar_(ss, cal, syncedAt) {
         </Card>
       )}
 
+      {/* Holiday locks pushed to OTA */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><CalendarSync className="h-5 w-5" />Khóa lịch ngày lễ ({holidayLocks.filter((h) => h.enabled).length}/{holidayLocks.length})</CardTitle>
+          <CardDescription>
+            Bật công tắc ở mốc lễ nào thì mốc đó mới được chèn vào feed iCal (đệm ±{holidayBuffer} ngày) để chặn OTA. Mặc định không chặn.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {holidayLocks.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Chưa có mốc lễ nào sắp tới.</p>
+          ) : (
+            <div className="space-y-2">
+              {holidayLocks.map((h) => (
+                <div
+                  key={h.key}
+                  className={`flex items-center justify-between p-3 rounded-lg border gap-3 ${
+                    h.enabled ? 'bg-card' : 'bg-muted/40'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge variant={h.enabled ? 'secondary' : 'outline'}>
+                      {h.enabled ? '🔒 Đang chặn' : 'Không chặn'}
+                    </Badge>
+                    <span className="font-medium">{h.name}</span>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <p className="text-sm text-right">{formatDate(h.start)} → {formatDate(h.end)}</p>
+                    {isAdmin && (
+                      <Switch
+                        checked={h.enabled}
+                        disabled={togglingLock === h.key}
+                        onCheckedChange={(v) => handleToggleHolidayLock(h.key, v)}
+                        aria-label={`Chặn lịch lễ ${h.name}`}
+                      />
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Export Section */}
       <Card>
 
@@ -727,49 +771,6 @@ function writeCalendar_(ss, cal, syncedAt) {
         </CardContent>
       </Card>
 
-      {/* Holiday locks pushed to OTA */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><CalendarSync className="h-5 w-5" />Khóa lịch ngày lễ ({holidayLocks.filter((h) => h.enabled).length}/{holidayLocks.length})</CardTitle>
-          <CardDescription>
-            Bật công tắc ở mốc lễ nào thì mốc đó mới được chèn vào feed iCal (đệm ±{holidayBuffer} ngày) để chặn OTA. Mặc định không chặn.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {holidayLocks.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Chưa có mốc lễ nào sắp tới.</p>
-          ) : (
-            <div className="space-y-2">
-              {holidayLocks.map((h) => (
-                <div
-                  key={h.key}
-                  className={`flex items-center justify-between p-3 rounded-lg border gap-3 ${
-                    h.enabled ? 'bg-card' : 'bg-muted/40'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Badge variant={h.enabled ? 'secondary' : 'outline'}>
-                      {h.enabled ? '🔒 Đang chặn' : 'Không chặn'}
-                    </Badge>
-                    <span className="font-medium">{h.name}</span>
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <p className="text-sm text-right">{formatDate(h.start)} → {formatDate(h.end)}</p>
-                    {isAdmin && (
-                      <Switch
-                        checked={h.enabled}
-                        disabled={togglingLock === h.key}
-                        onCheckedChange={(v) => handleToggleHolidayLock(h.key, v)}
-                        aria-label={`Chặn lịch lễ ${h.name}`}
-                      />
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
 
 
       {/* External Bookings */}
