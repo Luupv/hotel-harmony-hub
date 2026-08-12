@@ -62,6 +62,43 @@ function formatDateString(date) {
  * - Lễ do admin tự thêm trong bảng `holidays` + buffer ±N ngày
  * Đã lọc bỏ lễ đã qua và cắt ngày bắt đầu về hôm nay để không xuất block quá khứ.
  */
+function holidayLockKey(name, start, end) {
+  return crypto.createHash('sha1').update(`${name}|${end}`).digest('hex').slice(0, 16);
+}
+
+async function ensureHolidayLockTable() {
+  await query(`CREATE TABLE IF NOT EXISTS holiday_lock_settings (
+    lock_key VARCHAR(32) PRIMARY KEY,
+    name VARCHAR(255) NULL,
+    start_date DATE NULL,
+    end_date DATE NULL,
+    enabled TINYINT(1) NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+}
+
+// Trả về tất cả mốc lễ kèm trạng thái bật/tắt (mặc định TẮT — không chặn)
+async function buildHolidayLockCandidates(bufferDays = HOLIDAY_LOCK_BUFFER_DAYS) {
+  const merged = await buildHolidayLocks(bufferDays);
+  let settings = [];
+  try {
+    await ensureHolidayLockTable();
+    settings = await query('SELECT lock_key, enabled FROM holiday_lock_settings');
+  } catch (e) {
+    settings = [];
+  }
+  const map = new Map(settings.map((s) => [s.lock_key, !!s.enabled]));
+  return merged.map((r) => {
+    const key = holidayLockKey(r.name, r.start, r.end);
+    return { ...r, key, enabled: map.get(key) === true };
+  });
+}
+
+async function buildEnabledHolidayLocks(bufferDays = HOLIDAY_LOCK_BUFFER_DAYS) {
+  const all = await buildHolidayLockCandidates(bufferDays);
+  return all.filter((r) => r.enabled);
+}
+
 async function buildHolidayLocks(bufferDays = HOLIDAY_LOCK_BUFFER_DAYS) {
   const today = getVietnamToday();
   let ranges = [];
@@ -110,10 +147,34 @@ async function buildHolidayLocks(bufferDays = HOLIDAY_LOCK_BUFFER_DAYS) {
   return merged;
 }
 
+// PUT /api/ical/holiday-locks/:key — bật/tắt chặn một mốc lễ
+async function setHolidayLock(req, res) {
+  try {
+    const { key } = req.params;
+    const enabled = req.body?.enabled ? 1 : 0;
+    const candidates = await buildHolidayLockCandidates();
+    const target = candidates.find((c) => c.key === key);
+    if (!target) return res.status(404).json({ error: 'Không tìm thấy mốc lễ' });
+
+    await ensureHolidayLockTable();
+    await query(
+      `INSERT INTO holiday_lock_settings (lock_key, name, start_date, end_date, enabled)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE name = VALUES(name), start_date = VALUES(start_date), end_date = VALUES(end_date), enabled = VALUES(enabled)`,
+      [key, target.name.slice(0, 255), target.start, target.end, enabled]
+    );
+
+    res.json({ ...target, enabled: !!enabled });
+  } catch (error) {
+    console.error('Set holiday lock error:', error);
+    res.status(500).json({ error: 'Không cập nhật được khóa lễ' });
+  }
+}
+
 // GET /api/ical/holiday-locks — xem trước các mốc lễ đang được khóa trên OTA
 async function getHolidayLocks(req, res) {
   try {
-    const locks = await buildHolidayLocks();
+    const locks = await buildHolidayLockCandidates();
     res.json({ bufferDays: HOLIDAY_LOCK_BUFFER_DAYS, locks });
   } catch (error) {
     console.error('Get holiday locks error:', error);
@@ -348,7 +409,7 @@ async function exportRoomCalendar(req, res) {
     }
 
     // Thêm các khối khóa ngày lễ Việt Nam (± N ngày) để chặn OTA
-    const holidayBlocks = (await buildHolidayLocks()).map((r, idx) => ({
+    const holidayBlocks = (await buildEnabledHolidayLocks()).map((r, idx) => ({
       id: `holiday-${roomId}-${idx}-${r.start}`,
       guest_name: `🔒 Khóa lễ: ${r.name}`,
       check_in_date: r.start,
@@ -996,5 +1057,8 @@ module.exports = {
   getExternalBookings,
   getHolidayLocks,
   buildHolidayLocks,
+  buildEnabledHolidayLocks,
+  buildHolidayLockCandidates,
+  setHolidayLock,
   attachBookingToExternal,
 };

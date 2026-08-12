@@ -66,6 +66,9 @@ router.post('/preview/:id', requireAdmin, [
 // GET /api/ical/holiday-locks - xem trước các mốc lễ đang khóa trên OTA
 router.get('/holiday-locks', icalController.getHolidayLocks);
 
+// PUT /api/ical/holiday-locks/:key - bật/tắt chặn lễ (Admin)
+router.put('/holiday-locks/:key', requireAdmin, icalController.setHolidayLock);
+
 // GET /api/ical/external-bookings?roomId=...
 router.get('/external-bookings', icalController.getExternalBookings);
 
