@@ -44,11 +44,11 @@ interface RoomType {
   base_price: number;
 }
 
-interface AvailabilityRoom {
-  id: string;
-  room_number: string;
-  status: string;
-  occupied: boolean;
+interface DayAvailability {
+  date: string;
+  occupied: number;
+  available: number;
+  rooms: string[];
 }
 
 interface AvailabilityType {
@@ -56,15 +56,22 @@ interface AvailabilityType {
   name: string;
   base_price: number;
   description: string | null;
-  rooms: AvailabilityRoom[];
   total: number;
   maintenance: number;
-  occupied: number;
-  available: number;
+  days: DayAvailability[];
 }
 
 function todayVN() {
   return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+
+function formatDay(d: string) {
+  const dt = new Date(`${d}T00:00:00Z`);
+  return `${WEEKDAYS[dt.getUTCDay()]} ${String(dt.getUTCDate()).padStart(2, '0')}/${String(
+    dt.getUTCMonth() + 1
+  ).padStart(2, '0')}`;
 }
 
 export default function RoomTypes() {
@@ -79,7 +86,8 @@ export default function RoomTypes() {
     description: '',
     base_price: '',
   });
-  const [date, setDate] = useState(todayVN());
+  const [days, setDays] = useState(30);
+  const [dates, setDates] = useState<string[]>([]);
   const [availability, setAvailability] = useState<AvailabilityType[]>([]);
   const [isLoadingAvail, setIsLoadingAvail] = useState(true);
   const { isAdmin, isRoomTypeViewer } = useAuth();
@@ -96,17 +104,18 @@ export default function RoomTypes() {
     }
   };
 
-  const fetchAvailability = useCallback(async (d: string) => {
+  const fetchAvailability = useCallback(async (n: number) => {
     setIsLoadingAvail(true);
     try {
-      const { data, error } = await roomTypesApi.getAvailability(d);
+      const { data, error } = await roomTypesApi.getAvailabilityRange(todayVN(), n);
       if (error) throw error;
+      setDates(data?.dates || []);
       setAvailability((data?.roomTypes || []) as AvailabilityType[]);
     } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'Lỗi',
-        description: error?.message || 'Không tải được tình trạng hạng phòng',
+        description: error?.message || 'Không tải được lịch phòng trống',
       });
     } finally {
       setIsLoadingAvail(false);
@@ -118,8 +127,9 @@ export default function RoomTypes() {
   }, []);
 
   useEffect(() => {
-    fetchAvailability(date);
-  }, [date, fetchAvailability]);
+    fetchAvailability(days);
+  }, [days, fetchAvailability]);
+
 
   const openCreateDialog = () => {
     setEditingType(null);
