@@ -49,7 +49,10 @@ export default function ICalSync() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [sources, setSources] = useState<IcalSource[]>([]);
   const [extBookings, setExtBookings] = useState<ExternalBooking[]>([]);
-  const [holidayLocks, setHolidayLocks] = useState<{ name: string; start: string; end: string }[]>([]);
+  const [holidayLocks, setHolidayLocks] = useState<
+    { key: string; name: string; start: string; end: string; enabled: boolean }[]
+  >([]);
+  const [togglingLock, setTogglingLock] = useState<string | null>(null);
   const [holidayBuffer, setHolidayBuffer] = useState<number>(5);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -97,6 +100,33 @@ export default function ICalSync() {
       setIsLoading(false);
     }
   };
+
+  const handleToggleHolidayLock = async (key: string, enabled: boolean) => {
+    setTogglingLock(key);
+    const prev = holidayLocks;
+    setHolidayLocks((list) => list.map((h) => (h.key === key ? { ...h, enabled } : h)));
+    try {
+      const { error } = await icalApi.setHolidayLock(key, enabled);
+      if (error) throw error;
+      toast({
+        title: enabled ? 'Đã bật chặn lễ' : 'Đã tắt chặn lễ',
+        description: enabled
+          ? 'Mốc lễ này sẽ được chèn vào feed iCal để chặn OTA.'
+          : 'Mốc lễ này không còn chặn lịch trên OTA.',
+      });
+    } catch (e: any) {
+      setHolidayLocks(prev);
+      toast({
+        variant: 'destructive',
+        title: 'Lỗi',
+        description: e?.message || 'Không cập nhật được khóa lễ',
+      });
+    } finally {
+      setTogglingLock(null);
+    }
+  };
+
+
 
 
   useEffect(() => { fetchData(); }, []);
@@ -700,24 +730,39 @@ function writeCalendar_(ss, cal, syncedAt) {
       {/* Holiday locks pushed to OTA */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><CalendarSync className="h-5 w-5" />Khóa lịch ngày lễ ({holidayLocks.length})</CardTitle>
+          <CardTitle className="flex items-center gap-2"><CalendarSync className="h-5 w-5" />Khóa lịch ngày lễ ({holidayLocks.filter((h) => h.enabled).length}/{holidayLocks.length})</CardTitle>
           <CardDescription>
-            Các mốc lễ dưới đây được tự động chèn vào feed iCal của mọi phòng (đệm ±{holidayBuffer} ngày), nên OTA sẽ không nhận khách trong khoảng này.
+            Bật công tắc ở mốc lễ nào thì mốc đó mới được chèn vào feed iCal (đệm ±{holidayBuffer} ngày) để chặn OTA. Mặc định không chặn.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {holidayLocks.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Chưa có mốc lễ nào sắp tới đang được khóa.</p>
+            <p className="text-sm text-muted-foreground">Chưa có mốc lễ nào sắp tới.</p>
           ) : (
             <div className="space-y-2">
-              {holidayLocks.map((h, i) => (
-                <div key={`${h.start}-${i}`} className="flex items-center justify-between p-3 rounded-lg border bg-card gap-3">
+              {holidayLocks.map((h) => (
+                <div
+                  key={h.key}
+                  className={`flex items-center justify-between p-3 rounded-lg border gap-3 ${
+                    h.enabled ? 'bg-card' : 'bg-muted/40'
+                  }`}
+                >
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Badge variant="secondary">🔒 Khóa lễ</Badge>
+                    <Badge variant={h.enabled ? 'secondary' : 'outline'}>
+                      {h.enabled ? '🔒 Đang chặn' : 'Không chặn'}
+                    </Badge>
                     <span className="font-medium">{h.name}</span>
                   </div>
-                  <div className="text-sm text-right shrink-0">
-                    <p>{formatDate(h.start)} → {formatDate(h.end)}</p>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <p className="text-sm text-right">{formatDate(h.start)} → {formatDate(h.end)}</p>
+                    {isAdmin && (
+                      <Switch
+                        checked={h.enabled}
+                        disabled={togglingLock === h.key}
+                        onCheckedChange={(v) => handleToggleHolidayLock(h.key, v)}
+                        aria-label={`Chặn lịch lễ ${h.name}`}
+                      />
+                    )}
                   </div>
                 </div>
               ))}
