@@ -202,10 +202,101 @@ async function getAvailability(req, res) {
   }
 }
 
+/**
+ * GET /api/room-types/availability-range?start=YYYY-MM-DD&days=30
+ * Trả về lịch phòng trống theo từng ngày cho mỗi hạng phòng.
+ */
+async function getAvailabilityRange(req, res) {
+  try {
+    const todayVN = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    const start = (req.query.start || '').slice(0, 10) || todayVN;
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 90);
+
+    const dates = [];
+    for (let i = 0; i < days; i++) {
+      const d = new Date(`${start}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + i);
+      dates.push(d.toISOString().slice(0, 10));
+    }
+    const end = dates[dates.length - 1];
+
+    const [types, rooms, occupied] = await Promise.all([
+      query('SELECT id, name, base_price, description FROM room_types ORDER BY name ASC'),
+      query('SELECT id, room_number, room_type_id, status FROM rooms ORDER BY room_number ASC'),
+      query(
+        `SELECT room_id, DATE_FORMAT(check_in_date, '%Y-%m-%d') AS ci,
+                DATE_FORMAT(check_out_date, '%Y-%m-%d') AS co FROM (
+           SELECT room_id, check_in_date, check_out_date FROM bookings
+            WHERE room_id IS NOT NULL
+              AND status NOT IN ('cancelled', 'checked_out')
+              AND DATE(check_in_date) <= DATE(?) AND DATE(check_out_date) > DATE(?)
+           UNION ALL
+           SELECT br.room_id, b.check_in_date, b.check_out_date FROM booking_rooms br
+             INNER JOIN bookings b ON br.booking_id = b.id
+            WHERE b.status NOT IN ('cancelled', 'checked_out')
+              AND DATE(b.check_in_date) <= DATE(?) AND DATE(b.check_out_date) > DATE(?)
+           UNION ALL
+           SELECT room_id, check_in_date, check_out_date FROM external_bookings
+            WHERE DATE(check_in_date) <= DATE(?) AND DATE(check_out_date) > DATE(?)
+         ) t WHERE room_id IS NOT NULL`,
+        [end, start, end, start, end, start]
+      ),
+    ]);
+
+    // Map: date -> Set(room_id)
+    const busyByDate = new Map(dates.map((d) => [d, new Set()]));
+    for (const row of occupied) {
+      for (const d of dates) {
+        if (row.ci <= d && row.co > d) busyByDate.get(d).add(String(row.room_id));
+      }
+    }
+
+    const groups = types.map((t) => ({
+      type: t,
+      rooms: rooms.filter((r) => String(r.room_type_id) === String(t.id)),
+    }));
+    const unassigned = rooms.filter((r) => !r.room_type_id);
+    if (unassigned.length) {
+      groups.push({
+        type: { id: 'unassigned', name: 'Chưa gán hạng phòng', base_price: 0, description: null },
+        rooms: unassigned,
+      });
+    }
+
+    const roomTypes = groups.map((g) => {
+      const maintenance = g.rooms.filter((r) => r.status === 'maintenance').length;
+      const usable = g.rooms.filter((r) => r.status !== 'maintenance');
+      return {
+        ...g.type,
+        total: g.rooms.length,
+        maintenance,
+        days: dates.map((d) => {
+          const busy = busyByDate.get(d);
+          const occupiedCount = usable.filter((r) => busy.has(String(r.id))).length;
+          return {
+            date: d,
+            occupied: occupiedCount,
+            available: usable.length - occupiedCount,
+            rooms: usable
+              .filter((r) => !busy.has(String(r.id)))
+              .map((r) => r.room_number),
+          };
+        }),
+      };
+    });
+
+    res.json({ start, end, dates, roomTypes });
+  } catch (error) {
+    console.error('Get room type availability range error:', error);
+    res.status(500).json({ error: 'Lỗi lấy lịch phòng trống' });
+  }
+}
+
 module.exports = {
   getAll,
   getById,
   getAvailability,
+  getAvailabilityRange,
   create,
   update,
   delete: deleteRoomType
