@@ -5,7 +5,11 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
-import { Bell, ExternalLink, RefreshCw } from 'lucide-react';
+import { Bell, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { formatDate } from '@/lib/constants';
 import { useToast } from '@/hooks/use-toast';
 
