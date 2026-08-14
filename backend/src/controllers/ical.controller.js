@@ -1156,4 +1156,7 @@ module.exports = {
   buildHolidayLockCandidates,
   setHolidayLock,
   attachBookingToExternal,
+  deleteExternalBooking,
+  purgeBookingCascade,
+  ignoreIcalUid,
 };
