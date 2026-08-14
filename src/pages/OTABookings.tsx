@@ -5,7 +5,11 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
-import { Bell, ExternalLink, RefreshCw } from 'lucide-react';
+import { Bell, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { formatDate } from '@/lib/constants';
 import { useToast } from '@/hooks/use-toast';
 
@@ -115,7 +119,7 @@ export default function OTABookings() {
               <CardContent>
                 <div className="space-y-2">
                   {activeBookings.map(b => (
-                    <BookingRow key={b.id} booking={b} status="active" />
+                    <BookingRow key={b.id} booking={b} status="active" onDeleted={fetchData} />
                   ))}
                 </div>
               </CardContent>
@@ -132,7 +136,7 @@ export default function OTABookings() {
               <CardContent>
                 <div className="space-y-2">
                   {upcomingBookings.map(b => (
-                    <BookingRow key={b.id} booking={b} status="upcoming" />
+                    <BookingRow key={b.id} booking={b} status="upcoming" onDeleted={fetchData} />
                   ))}
                 </div>
               </CardContent>
@@ -144,7 +148,24 @@ export default function OTABookings() {
   );
 }
 
-function BookingRow({ booking: b, status }: { booking: ExternalBooking; status: 'active' | 'upcoming' }) {
+function BookingRow({ booking: b, status, onDeleted }: { booking: ExternalBooking; status: 'active' | 'upcoming'; onDeleted: () => void }) {
+  const [isDeleting, setIsDeleting] = useState(false);
+  const { toast } = useToast();
+
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    try {
+      const { error } = await icalApi.deleteExternalBooking(b.id);
+      if (error) throw new Error(typeof error === 'string' ? error : 'Không thể xóa');
+      toast({ title: 'Đã xóa', description: 'Booking OTA đã được xóa khỏi app' });
+      onDeleted();
+    } catch (e) {
+      toast({ variant: 'destructive', title: 'Lỗi', description: e instanceof Error ? e.message : 'Không thể xóa booking OTA' });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50 gap-3">
       <div className="flex-1 min-w-0">
@@ -169,6 +190,28 @@ function BookingRow({ booking: b, status }: { booking: ExternalBooking; status: 
       <div className="text-sm text-right shrink-0 text-muted-foreground">
         <p>{formatDate(b.check_in_date)} → {formatDate(b.check_out_date)}</p>
       </div>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="ghost" size="icon" className="shrink-0 text-destructive" disabled={isDeleting}>
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa booking OTA?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Phòng {b.room_number || '?'} · {formatDate(b.check_in_date)} → {formatDate(b.check_out_date)}.
+              Booking này sẽ bị xóa hẳn khỏi app và sẽ không được đồng bộ về lại từ {b.source_name || 'OTA'}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Xóa
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -80,4 +80,10 @@ router.post('/external-bookings/:id/attach', requireWriteAccess, [
   validate
 ], icalController.attachBookingToExternal);
 
+// DELETE /api/ical/external-bookings/:id - xóa hẳn block/booking OTA khỏi app
+router.delete('/external-bookings/:id', requireWriteAccess, [
+  param('id').isUUID().withMessage('ID không hợp lệ'),
+  validate
+], icalController.deleteExternalBooking);
+
 module.exports = router;

@@ -555,6 +555,98 @@ async function ensureSyncStatusColumns() {
   return _syncCols;
 }
 
+// Bảng ghi nhớ các event OTA đã bị xóa tay — để lần sync sau KHÔNG tạo lại.
+let _ignoreTable = null;
+async function ensureIgnoredUidTable() {
+  if (_ignoreTable) return _ignoreTable;
+  _ignoreTable = (async () => {
+    try {
+      await query(`CREATE TABLE IF NOT EXISTS ical_ignored_uids (
+        id CHAR(36) NOT NULL PRIMARY KEY,
+        room_id CHAR(36) NOT NULL,
+        ical_uid VARCHAR(500) NOT NULL,
+        until_date DATE NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_ignored_uid_room (ical_uid, room_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    } catch (e) {
+      console.warn('[iCal migrate] ical_ignored_uids →', e.message);
+    }
+  })();
+  return _ignoreTable;
+}
+
+async function ignoreIcalUid(roomId, icalUid, untilDate) {
+  if (!roomId || !icalUid) return;
+  await ensureIgnoredUidTable();
+  try {
+    await query(
+      'INSERT IGNORE INTO ical_ignored_uids (id, room_id, ical_uid, until_date) VALUES (?, ?, ?, ?)',
+      [uuidv4(), roomId, icalUid, untilDate || null]
+    );
+  } catch (e) {
+    console.warn('[iCal] ignoreIcalUid:', e.message);
+  }
+}
+
+async function getIgnoredUids(roomId) {
+  await ensureIgnoredUidTable();
+  try {
+    // Dọn các bản ghi đã qua ngày để bảng không phình ra.
+    await query('DELETE FROM ical_ignored_uids WHERE until_date IS NOT NULL AND until_date < CURDATE()');
+    const rows = await query('SELECT ical_uid FROM ical_ignored_uids WHERE room_id = ?', [roomId]);
+    return new Set(rows.map((r) => r.ical_uid));
+  } catch (e) {
+    console.warn('[iCal] getIgnoredUids:', e.message);
+    return new Set();
+  }
+}
+
+// Xóa hoàn toàn 1 booking cùng mọi dữ liệu liên quan (dùng cho cả booking OTA).
+async function purgeBookingCascade(bookingId) {
+  if (!bookingId) return;
+  const children = [
+    'DELETE FROM booking_rooms WHERE booking_id = ?',
+    'DELETE FROM motorbike_rentals WHERE booking_id = ?',
+    'DELETE FROM booking_surcharges WHERE booking_id = ?',
+    'DELETE FROM surcharges WHERE booking_id = ?',
+    'DELETE FROM housekeeping_tasks WHERE booking_id = ?',
+  ];
+  for (const sql of children) {
+    try { await query(sql, [bookingId]); }
+    catch (e) {
+      // Bảng không tồn tại trong bản cài này → bỏ qua, không chặn việc xóa.
+      if (e && (e.code === 'ER_NO_SUCH_TABLE' || e.code === 'ER_BAD_FIELD_ERROR')) continue;
+      console.warn('[purgeBooking]', sql, '→', e.message);
+    }
+  }
+  try { await query('UPDATE external_bookings SET booking_id = NULL WHERE booking_id = ?', [bookingId]); }
+  catch (e) { console.warn('[purgeBooking] unlink external →', e.message); }
+  await query('DELETE FROM bookings WHERE id = ?', [bookingId]);
+}
+
+// DELETE /api/ical/external-bookings/:id — xóa hẳn block OTA (và booking liên kết),
+// đồng thời ghi nhớ UID để sync sau không kéo về lại.
+async function deleteExternalBooking(req, res) {
+  try {
+    const { id } = req.params;
+    const rows = await query('SELECT * FROM external_bookings WHERE id = ?', [id]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Không tìm thấy booking OTA' });
+    const ext = rows[0];
+
+    await ignoreIcalUid(ext.room_id, ext.ical_uid, ext.check_out_date);
+    if (ext.booking_id) await purgeBookingCascade(ext.booking_id);
+    await query('DELETE FROM external_bookings WHERE id = ?', [id]);
+
+    triggerCalendarBackup();
+    res.json({ message: 'Đã xóa booking OTA' });
+  } catch (error) {
+    console.error('Delete external booking error:', error);
+    res.status(500).json({ error: 'Lỗi xóa booking OTA' });
+  }
+}
+
+
 async function recordSyncError(sourceId, err) {
   try {
     await ensureSyncStatusColumns();
@@ -667,10 +759,13 @@ async function syncSource(source) {
 
   // Collect valid UIDs from the feed
   const feedUids = new Set();
+  const ignoredUids = await getIgnoredUids(source.room_id);
   let imported = 0;
 
   for (const event of events) {
     if (event.checkOut < today) continue;
+    // Event đã bị người dùng xóa tay → không kéo về lại.
+    if (ignoredUids.has(event.uid)) continue;
     feedUids.add(event.uid);
     const canCreateBooking = shouldCreateBooking(event.summary);
 
@@ -1061,4 +1156,7 @@ module.exports = {
   buildHolidayLockCandidates,
   setHolidayLock,
   attachBookingToExternal,
+  deleteExternalBooking,
+  purgeBookingCascade,
+  ignoreIcalUid,
 };
