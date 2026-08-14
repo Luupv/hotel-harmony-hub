@@ -759,10 +759,13 @@ async function syncSource(source) {
 
   // Collect valid UIDs from the feed
   const feedUids = new Set();
+  const ignoredUids = await getIgnoredUids(source.room_id);
   let imported = 0;
 
   for (const event of events) {
     if (event.checkOut < today) continue;
+    // Event đã bị người dùng xóa tay → không kéo về lại.
+    if (ignoredUids.has(event.uid)) continue;
     feedUids.add(event.uid);
     const canCreateBooking = shouldCreateBooking(event.summary);
 
