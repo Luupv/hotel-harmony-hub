@@ -119,7 +119,7 @@ export default function OTABookings() {
               <CardContent>
                 <div className="space-y-2">
                   {activeBookings.map(b => (
-                    <BookingRow key={b.id} booking={b} status="active" />
+                    <BookingRow key={b.id} booking={b} status="active" onDeleted={fetchData} />
                   ))}
                 </div>
               </CardContent>
@@ -136,7 +136,7 @@ export default function OTABookings() {
               <CardContent>
                 <div className="space-y-2">
                   {upcomingBookings.map(b => (
-                    <BookingRow key={b.id} booking={b} status="upcoming" />
+                    <BookingRow key={b.id} booking={b} status="upcoming" onDeleted={fetchData} />
                   ))}
                 </div>
               </CardContent>
