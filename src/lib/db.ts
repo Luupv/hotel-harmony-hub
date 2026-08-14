@@ -602,6 +602,8 @@ export const icalApi = {
   },
   attachExternalBooking: (id: string) =>
     apiRequest<{ bookingId: string }>(`/ical/external-bookings/${id}/attach`, { method: 'POST' }),
+  deleteExternalBooking: (id: string) =>
+    apiRequest<{ message: string }>(`/ical/external-bookings/${id}`, { method: 'DELETE' }),
   getHolidayLocks: () =>
     apiRequest<{
       bufferDays: number;
