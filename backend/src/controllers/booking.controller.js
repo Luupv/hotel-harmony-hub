@@ -474,13 +474,38 @@ async function update(req, res) {
 async function deleteBooking(req, res) {
   try {
     const { id } = req.params;
-    const result = await query('DELETE FROM bookings WHERE id = ?', [id]);
-    if (result.affectedRows === 0) return res.status(404).json({ error: 'Không tìm thấy booking' });
+    const { purgeBookingCascade, ignoreIcalUid } = require('./ical.controller');
+
+    const rows = await query('SELECT id FROM bookings WHERE id = ?', [id]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Không tìm thấy booking' });
+
+    // Nếu booking đến từ OTA: xóa luôn block ngoài và ghi nhớ UID để sync sau
+    // không kéo về lại (trước đây FK/ràng buộc khiến xóa lỗi và kẹt thao tác).
+    let externals = [];
+    try {
+      externals = await query(
+        'SELECT id, room_id, ical_uid, check_out_date FROM external_bookings WHERE booking_id = ?', [id]
+      );
+    } catch { /* bảng chưa tồn tại */ }
+
+    for (const ext of externals) {
+      await ignoreIcalUid(ext.room_id, ext.ical_uid, ext.check_out_date);
+    }
+
+    await purgeBookingCascade(id);
+
+    if (externals.length > 0) {
+      await query(
+        `DELETE FROM external_bookings WHERE id IN (${externals.map(() => '?').join(',')})`,
+        externals.map((e) => e.id)
+      );
+    }
+
     triggerCalendarBackup();
     res.json({ message: 'Xóa thành công' });
   } catch (error) {
     console.error('Delete booking error:', error);
-    res.status(500).json({ error: 'Lỗi xóa booking' });
+    res.status(500).json({ error: error.message || 'Lỗi xóa booking' });
   }
 }
 
