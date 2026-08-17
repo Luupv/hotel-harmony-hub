@@ -306,6 +306,149 @@ export default function HousekeepingReport() {
             </CardContent>
           </Card>
 
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <History className="h-4 w-4" /> Tra cứu lịch sử dọn phòng
+              </CardTitle>
+              <CardDescription>
+                Xem ai đã dọn phòng nào — chọn hôm qua, tuần trước, tháng trước hoặc khoảng ngày cụ thể
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Khoảng thời gian</Label>
+                  <Select value={preset} onValueChange={(v) => applyPreset(v as PresetKey)}>
+                    <SelectTrigger className="w-[170px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="today">Hôm nay</SelectItem>
+                      <SelectItem value="yesterday">Hôm qua</SelectItem>
+                      <SelectItem value="thisWeek">Tuần này</SelectItem>
+                      <SelectItem value="lastWeek">Tuần trước</SelectItem>
+                      <SelectItem value="thisMonth">Tháng này</SelectItem>
+                      <SelectItem value="lastMonth">Tháng trước</SelectItem>
+                      <SelectItem value="custom">Tùy chọn</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="hk-from" className="text-xs">Từ ngày</Label>
+                  <Input
+                    id="hk-from"
+                    type="date"
+                    className="w-[150px]"
+                    value={range.from}
+                    onChange={(e) => {
+                      setPreset('custom');
+                      setRange((r) => ({ ...r, from: e.target.value || r.from }));
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="hk-to" className="text-xs">Đến ngày</Label>
+                  <Input
+                    id="hk-to"
+                    type="date"
+                    className="w-[150px]"
+                    value={range.to}
+                    onChange={(e) => {
+                      setPreset('custom');
+                      setRange((r) => ({ ...r, to: e.target.value || r.to }));
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="hk-staff" className="text-xs">Nhân viên</Label>
+                  <Input
+                    id="hk-staff"
+                    placeholder="Tên người dọn"
+                    className="w-[180px]"
+                    value={staffQuery}
+                    onChange={(e) => setStaffQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && loadHistory(range, staffQuery)}
+                  />
+                </div>
+                <Button onClick={() => loadHistory(range, staffQuery)} disabled={historyLoading}>
+                  <Search className="h-4 w-4 mr-2" /> Tra cứu
+                </Button>
+              </div>
+
+              {historyLoading ? (
+                <Skeleton className="h-40 w-full" />
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-4 text-sm">
+                    <span>
+                      Tổng lượt dọn: <b>{history?.count ?? 0}</b>
+                    </span>
+                    <span>
+                      Tổng tiền công:{' '}
+                      <b className="text-primary">{formatCurrency(history?.total ?? 0)}</b>
+                    </span>
+                  </div>
+
+                  {(history?.byStaff?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {history!.byStaff.map((s) => (
+                        <Badge key={s.name} variant="secondary" className="text-xs">
+                          {s.name}: {s.count} lượt — {formatCurrency(s.total)}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Ngày</TableHead>
+                        <TableHead>Phòng</TableHead>
+                        <TableHead>Loại</TableHead>
+                        <TableHead>Người dọn</TableHead>
+                        <TableHead className="text-right">Tiền công</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(history?.items || []).map((it) => (
+                        <TableRow key={it.id}>
+                          <TableCell className="whitespace-nowrap">
+                            {it.cleanedAt
+                              ? new Date(it.cleanedAt).toLocaleString('vi-VN', {
+                                  day: '2-digit',
+                                  month: '2-digit',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : '—'}
+                          </TableCell>
+                          <TableCell className="font-medium">{it.roomNumber}</TableCell>
+                          <TableCell>
+                            {it.roomTypeName}{' '}
+                            <Badge variant="secondary">{it.kind === 'double' ? 'Đôi' : 'Đơn'}</Badge>
+                          </TableCell>
+                          <TableCell>{it.cleanedByName}</TableCell>
+                          <TableCell className="text-right font-medium">
+                            {formatCurrency(it.price)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                      {(history?.items?.length ?? 0) === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={5} className="text-center text-muted-foreground">
+                            Không có lượt dọn nào trong khoảng này
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
           {(report?.carriedOver?.length ?? 0) > 0 && (
             <Card className="border-amber-500/40">
               <CardHeader>
