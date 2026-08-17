@@ -125,6 +125,40 @@ export default function HousekeepingReport() {
   const [isLoading, setIsLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
 
+  // Tra cứu lịch sử dọn phòng
+  const [preset, setPreset] = useState<PresetKey>('today');
+  const [range, setRange] = useState(() => presetRange('today'));
+  const [staffQuery, setStaffQuery] = useState('');
+  const [history, setHistory] = useState<HistoryData | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const loadHistory = async (r = range, staff = staffQuery) => {
+    setHistoryLoading(true);
+    try {
+      const { data, error } = await housekeepingApi.getHistory({
+        from: r.from,
+        to: r.to,
+        staff: staff.trim() || undefined,
+      });
+      if (error) throw error;
+      setHistory(data as HistoryData);
+    } catch (err: any) {
+      toast.error(err?.message || 'Không tra cứu được lịch sử dọn phòng');
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadHistory(range, staffQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [range.from, range.to]);
+
+  const applyPreset = (key: PresetKey) => {
+    setPreset(key);
+    if (key !== 'custom') setRange(presetRange(key));
+  };
+
   const load = async (m = month) => {
     setIsLoading(true);
     try {
