@@ -673,6 +673,31 @@ export const housekeepingApi = {
       byType: { roomTypeName: string; kind: string; price: number; count: number; total: number }[];
     }>(`/housekeeping/report${qs ? `?${qs}` : ''}`);
   },
+  getHistory: (params: { from: string; to: string; staff?: string }) => {
+    const q = new URLSearchParams();
+    q.set('from', params.from);
+    q.set('to', params.to);
+    if (params.staff) q.set('staff', params.staff);
+    return apiRequest<{
+      from: string;
+      to: string;
+      staff: string | null;
+      items: {
+        id: string;
+        roomNumber: string;
+        roomTypeName: string;
+        kind: string;
+        price: number;
+        cleanedByName: string;
+        cleanedAt: string;
+        note: string | null;
+      }[];
+      count: number;
+      total: number;
+      byStaff: { name: string; count: number; total: number }[];
+      byDate: { date: string; count: number; total: number }[];
+    }>(`/housekeeping/history?${q.toString()}`);
+  },
 };
 
 

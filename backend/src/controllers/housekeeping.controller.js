@@ -596,6 +596,75 @@ const markDirty = asyncHandler(async (req, res) => {
   res.status(201).json({ message: 'Đã đánh dấu phòng cần dọn' });
 });
 
+// GET /api/housekeeping/history?from=YYYY-MM-DD&to=YYYY-MM-DD&staff=...
+// Admin: xem ai đã dọn phòng nào trong khoảng ngày bất kỳ.
+const getHistory = asyncHandler(async (req, res) => {
+  await ensureRateRows();
+
+  const today = getVietnamToday();
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+  let from = isDate(req.query.from) ? String(req.query.from) : today;
+  let to = isDate(req.query.to) ? String(req.query.to) : from;
+  if (to < from) [from, to] = [to, from];
+
+  const staff = String(req.query.staff || '').trim();
+  const params = [from, to];
+  let staffFilter = '';
+  if (staff) {
+    staffFilter = ' AND COALESCE(t.cleaned_by_name, ?) LIKE ?';
+    params.push('Không rõ', `%${staff}%`);
+  }
+
+  const rows = await query(
+    `SELECT t.id,
+            r.room_number AS roomNumber,
+            COALESCE(rt.name, 'Chưa gán loại') AS roomTypeName,
+            COALESCE(hr.kind, 'single') AS kind,
+            COALESCE(hr.price, 35000) AS price,
+            COALESCE(t.cleaned_by_name, 'Không rõ') AS cleanedByName,
+            t.cleaned_at AS cleanedAt,
+            t.note AS note
+     FROM housekeeping_tasks t
+     JOIN rooms r ON r.id = t.room_id COLLATE utf8mb4_unicode_ci
+     LEFT JOIN housekeeping_rates hr ON hr.room_type_id = r.room_type_id COLLATE utf8mb4_unicode_ci
+     LEFT JOIN room_types rt ON rt.id = r.room_type_id COLLATE utf8mb4_unicode_ci
+     WHERE t.status = 'clean' AND t.cleaned_at IS NOT NULL
+       AND DATE(t.cleaned_at) BETWEEN ? AND ?${staffFilter}
+     ORDER BY t.cleaned_at DESC
+     LIMIT 1000`,
+    params
+  );
+
+  const items = rows.map((r) => ({ ...r, price: Number(r.price || 0) }));
+
+  // Gom nhóm theo nhân viên
+  const staffMap = new Map();
+  const dayMap = new Map();
+  for (const it of items) {
+    const s = staffMap.get(it.cleanedByName) || { name: it.cleanedByName, count: 0, total: 0 };
+    s.count += 1;
+    s.total += it.price;
+    staffMap.set(it.cleanedByName, s);
+
+    const dateKey = it.cleanedAt ? String(it.cleanedAt).slice(0, 10) : '—';
+    const d = dayMap.get(dateKey) || { date: dateKey, count: 0, total: 0 };
+    d.count += 1;
+    d.total += it.price;
+    dayMap.set(dateKey, d);
+  }
+
+  res.json({
+    from,
+    to,
+    staff: staff || null,
+    items,
+    count: items.length,
+    total: items.reduce((s, r) => s + r.price, 0),
+    byStaff: [...staffMap.values()].sort((a, b) => b.total - a.total),
+    byDate: [...dayMap.values()].sort((a, b) => (a.date < b.date ? 1 : -1)),
+  });
+});
+
 module.exports = {
   ensureHousekeepingSchema,
   createTasksForBooking,
@@ -609,5 +678,5 @@ module.exports = {
   getRates,
   updateRate,
   getRateReport,
-
+  getHistory,
 };
