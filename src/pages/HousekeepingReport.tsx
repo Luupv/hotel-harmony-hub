@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
-import { Sparkles, Save, RefreshCw } from 'lucide-react';
+import { Sparkles, Save, RefreshCw, Search, History } from 'lucide-react';
 import { formatCurrency } from '@/lib/constants';
 
 interface Rate {
