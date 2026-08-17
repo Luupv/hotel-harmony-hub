@@ -58,7 +58,65 @@ interface ReportData {
   carriedOver: CarriedOverRoom[];
 }
 
+interface HistoryItem {
+  id: string;
+  roomNumber: string;
+  roomTypeName: string;
+  kind: string;
+  price: number;
+  cleanedByName: string;
+  cleanedAt: string;
+  note: string | null;
+}
+
+interface HistoryData {
+  from: string;
+  to: string;
+  items: HistoryItem[];
+  count: number;
+  total: number;
+  byStaff: { name: string; count: number; total: number }[];
+  byDate: { date: string; count: number; total: number }[];
+}
+
 const todayMonth = new Date().toISOString().slice(0, 7);
+
+// Ngày hiện tại theo giờ Việt Nam (UTC+7)
+const vnDate = (offsetDays = 0) => {
+  const d = new Date(Date.now() + 7 * 60 * 60 * 1000 + offsetDays * 86400000);
+  return d.toISOString().slice(0, 10);
+};
+
+type PresetKey = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth' | 'custom';
+
+function presetRange(key: PresetKey): { from: string; to: string } {
+  const today = vnDate();
+  const now = new Date(`${today}T00:00:00Z`);
+  const dow = (now.getUTCDay() + 6) % 7; // thứ 2 = 0
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const shift = (days: number) => {
+    const d = new Date(now);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d;
+  };
+  switch (key) {
+    case 'yesterday':
+      return { from: vnDate(-1), to: vnDate(-1) };
+    case 'thisWeek':
+      return { from: iso(shift(-dow)), to: today };
+    case 'lastWeek':
+      return { from: iso(shift(-dow - 7)), to: iso(shift(-dow - 1)) };
+    case 'thisMonth':
+      return { from: `${today.slice(0, 7)}-01`, to: today };
+    case 'lastMonth': {
+      const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+      d.setUTCDate(0); // ngày cuối tháng trước
+      return { from: `${iso(d).slice(0, 7)}-01`, to: iso(d) };
+    }
+    default:
+      return { from: today, to: today };
+  }
+}
 
 export default function HousekeepingReport() {
   const [rates, setRates] = useState<Rate[]>([]);
