@@ -29,6 +29,7 @@ router.put('/rates/:roomTypeId', requireAdmin, [
   validate
 ], ctrl.updateRate);
 router.get('/report', requireAdmin, ctrl.getRateReport);
+router.get('/history', requireAdmin, ctrl.getHistory);
 
 
 

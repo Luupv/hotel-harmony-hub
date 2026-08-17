@@ -678,5 +678,5 @@ module.exports = {
   getRates,
   updateRate,
   getRateReport,
-
+  getHistory,
 };
