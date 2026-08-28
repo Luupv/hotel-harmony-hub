@@ -674,9 +674,45 @@ async function earlyCheckout(req, res) {
 }
 
 // ============ Motorbike rentals ============
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+function normTime(t, fallback) {
+  if (!t || !TIME_PATTERN.test(t)) return fallback;
+  return t.length === 5 ? `${t}:00` : t;
+}
+function rentalDays(startDate, endDate) {
+  const ms = new Date(`${endDate}T00:00:00`) - new Date(`${startDate}T00:00:00`);
+  return Math.max(1, Math.round(ms / (1000 * 60 * 60 * 24)));
+}
+
+// Kiểm tra trùng lịch xe theo mốc thời gian (ngày + giờ), bỏ qua 1 bản ghi khi sửa.
+async function checkMotorbikeConflict(conn, motorbikeId, start, end, excludeRentalId) {
+  const params = [motorbikeId, end, start];
+  let sql = `SELECT bm.id FROM booking_motorbikes bm
+             JOIN bookings b ON bm.booking_id = b.id
+             WHERE bm.motorbike_id = ?
+             AND b.status NOT IN ('cancelled', 'checked_out')
+             AND TIMESTAMP(DATE(bm.start_date), COALESCE(bm.start_time, '14:00:00')) < TIMESTAMP(?)
+             AND TIMESTAMP(DATE(bm.end_date), COALESCE(bm.end_time, '12:00:00')) > TIMESTAMP(?)`;
+  if (excludeRentalId) { sql += ' AND bm.id != ?'; params.push(excludeRentalId); }
+  sql += ' FOR UPDATE';
+  const [rows] = await conn.execute(sql, params);
+  return rows.length > 0;
+}
+
 async function addMotorbike(req, res) {
   const { id: bookingId } = req.params;
-  const { motorbikeId, startDate, endDate, pricePerDay, deposit, totalAmount: clientTotalAmount } = req.body;
+  const {
+    motorbikeId, startDate, endDate, startTime, endTime,
+    pricePerDay, deposit, totalAmount: clientTotalAmount,
+  } = req.body;
+
+  const sTime = normTime(startTime, '14:00:00');
+  const eTime = normTime(endTime, '12:00:00');
+
+  if (!startDate || !endDate) return res.status(400).json({ error: 'Thiếu ngày thuê xe' });
+  if (`${endDate} ${eTime}` <= `${startDate} ${sTime}`) {
+    return res.status(400).json({ error: 'Thời điểm trả xe phải sau thời điểm nhận xe' });
+  }
 
   const conn = await getConnection();
   try {
@@ -694,30 +730,25 @@ async function addMotorbike(req, res) {
       return res.status(400).json({ error: 'Không thể thêm xe cho booking đã đóng' });
     }
 
-    const [conflicting] = await conn.execute(
-      `SELECT bm.id FROM booking_motorbikes bm
-       JOIN bookings b ON bm.booking_id = b.id
-       WHERE bm.motorbike_id = ?
-       AND b.status NOT IN ('cancelled', 'checked_out')
-       AND bm.start_date < ? AND bm.end_date > ?
-       FOR UPDATE`,
-      [motorbikeId, endDate, startDate]
+    const conflicting = await checkMotorbikeConflict(
+      conn, motorbikeId, `${startDate} ${sTime}`, `${endDate} ${eTime}`, null
     );
-    if (conflicting.length > 0) {
+    if (conflicting) {
       await conn.rollback();
       return res.status(400).json({ error: 'Xe máy đã được đặt trong khoảng thời gian này' });
     }
 
     const id = uuidv4();
-    const days = Math.max(1, Math.ceil((new Date(endDate) - new Date(startDate)) / (1000 * 60 * 60 * 24)));
+    const days = rentalDays(startDate, endDate);
     const totalAmount = clientTotalAmount !== undefined && clientTotalAmount > 0
       ? Math.round(Number(clientTotalAmount))
       : Math.round(pricePerDay * days);
 
     await conn.execute(
       `INSERT INTO booking_motorbikes (id, booking_id, motorbike_id, start_date, end_date,
-       price_per_day, deposit, total_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, bookingId, motorbikeId, startDate, endDate, pricePerDay, deposit || 0, totalAmount]
+       start_time, end_time, price_per_day, deposit, total_amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, bookingId, motorbikeId, startDate, endDate, sTime, eTime, pricePerDay, deposit || 0, totalAmount]
     );
     await conn.commit();
 
@@ -726,6 +757,7 @@ async function addMotorbike(req, res) {
     res.status(201).json({
       id, booking_id: bookingId, motorbike_id: motorbikeId,
       start_date: startDate, end_date: endDate,
+      start_time: sTime, end_time: eTime,
       price_per_day: pricePerDay, deposit: deposit || 0, total_amount: totalAmount
     });
   } catch (error) {
@@ -736,6 +768,72 @@ async function addMotorbike(req, res) {
     conn.release();
   }
 }
+
+// Sửa ngày/giờ/giá của một lượt thuê xe đã có
+async function updateMotorbike(req, res) {
+  const { id: bookingId, motorbikeRentalId } = req.params;
+  const { startDate, endDate, startTime, endTime, pricePerDay, totalAmount: clientTotal } = req.body;
+
+  const conn = await getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const [rows] = await conn.execute(
+      'SELECT * FROM booking_motorbikes WHERE id = ? AND booking_id = ? FOR UPDATE',
+      [motorbikeRentalId, bookingId]
+    );
+    if (rows.length === 0) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Không tìm thấy lượt thuê xe' });
+    }
+    const cur = rows[0];
+
+    const sDate = startDate || formatDateString(cur.start_date);
+    const eDate = endDate || formatDateString(cur.end_date);
+    const sTime = normTime(startTime, cur.start_time || '14:00:00');
+    const eTime = normTime(endTime, cur.end_time || '12:00:00');
+
+    if (`${eDate} ${eTime}` <= `${sDate} ${sTime}`) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Thời điểm trả xe phải sau thời điểm nhận xe' });
+    }
+
+    const conflicting = await checkMotorbikeConflict(
+      conn, cur.motorbike_id, `${sDate} ${sTime}`, `${eDate} ${eTime}`, motorbikeRentalId
+    );
+    if (conflicting) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Xe máy đã được đặt trong khoảng thời gian này' });
+    }
+
+    const perDay = pricePerDay !== undefined ? Number(pricePerDay) : Number(cur.price_per_day);
+    const total = clientTotal !== undefined && clientTotal !== null && Number(clientTotal) > 0
+      ? Math.round(Number(clientTotal))
+      : Math.round(perDay * rentalDays(sDate, eDate));
+
+    await conn.execute(
+      `UPDATE booking_motorbikes
+       SET start_date = ?, end_date = ?, start_time = ?, end_time = ?, price_per_day = ?, total_amount = ?
+       WHERE id = ? AND booking_id = ?`,
+      [sDate, eDate, sTime, eTime, perDay, total, motorbikeRentalId, bookingId]
+    );
+    await conn.commit();
+
+    await recalculateTotal(bookingId);
+    triggerCalendarBackup();
+    res.json({
+      id: motorbikeRentalId, start_date: sDate, end_date: eDate,
+      start_time: sTime, end_time: eTime, price_per_day: perDay, total_amount: total
+    });
+  } catch (error) {
+    try { await conn.rollback(); } catch {}
+    console.error('Update motorbike error:', error);
+    res.status(500).json({ error: 'Lỗi cập nhật thuê xe' });
+  } finally {
+    conn.release();
+  }
+}
+
 
 async function removeMotorbike(req, res) {
   try {
