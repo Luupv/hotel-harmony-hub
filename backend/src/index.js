@@ -32,6 +32,8 @@ const { scheduleWebhookSync, ensureSettingsTable } = require('./controllers/webh
 const { ensureHousekeepingSchema } = require('./controllers/housekeeping.controller');
 const { ensureBookingTimeSchema } = require('./utils/ensureBookingTimeSchema');
 const { ensureUserRoleSchema } = require('./utils/ensureUserRoleSchema');
+const { ensureFlexibleItemSchema } = require('./utils/ensureFlexibleItemSchema');
+
 
 
 const app = express();
