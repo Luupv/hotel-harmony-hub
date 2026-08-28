@@ -193,6 +193,16 @@ async function startServer() {
     }
 
     try {
+      const rf = await ensureFlexibleItemSchema();
+      if (rf.added.length) console.log('🛵 Đã thêm cột ngày/giờ linh hoạt:', rf.added.join(', '));
+      else console.log('🛵 Ngày/giờ linh hoạt cho phòng phụ & xe máy sẵn sàng');
+    } catch (err) {
+      console.error('⚠️ Không kiểm tra được cột ngày/giờ linh hoạt:', err.message || err);
+    }
+
+
+
+    try {
       await ensureHousekeepingSchema();
       console.log('🧹 Housekeeping schema sẵn sàng');
     } catch (err) {
