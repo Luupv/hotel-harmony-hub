@@ -924,7 +924,11 @@ async function recalculateTotal(bookingId) {
 // ============ Multi-room booking ============
 async function addRoom(req, res) {
   const { id: bookingId } = req.params;
-  const { roomId, roomPrice } = req.body;
+  const {
+    roomId, roomPrice,
+    checkInDate, checkOutDate, checkInTime, checkOutTime,
+  } = req.body;
+
 
   const conn = await getConnection();
   try {
@@ -943,9 +947,18 @@ async function addRoom(req, res) {
       return res.status(400).json({ error: 'Không thể thêm phòng cho booking đã đóng' });
     }
 
+    // Phòng phụ có thể có ngày/giờ riêng (linh hoạt); nếu không truyền -> theo booking chính
+    const sDate = checkInDate || formatDateString(check_in_date);
+    const eDate = checkOutDate || formatDateString(check_out_date);
+    const sTime = normTime(checkInTime, normTime(check_in_time, '14:00:00'));
+    const eTime = normTime(checkOutTime, normTime(check_out_time, '12:00:00'));
+    if (`${eDate} ${eTime}` <= `${sDate} ${sTime}`) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Thời điểm trả phòng phải sau thời điểm nhận phòng' });
+    }
+
     const conflict = await checkRoomConflictInTx(
-      conn, roomId, formatDateString(check_in_date), formatDateString(check_out_date), bookingId,
-      check_in_time || '14:00:00', check_out_time || '12:00:00'
+      conn, roomId, sDate, eDate, bookingId, sTime, eTime
     );
     if (conflict.conflict) {
       await conn.rollback();
@@ -958,14 +971,20 @@ async function addRoom(req, res) {
 
     const id = uuidv4();
     await conn.execute(
-      'INSERT INTO booking_rooms (id, booking_id, room_id, room_price) VALUES (?, ?, ?, ?)',
-      [id, bookingId, roomId, roomPrice || 0]
+      `INSERT INTO booking_rooms (id, booking_id, room_id, room_price,
+        check_in_date, check_out_date, check_in_time, check_out_time)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, bookingId, roomId, roomPrice || 0, sDate, eDate, sTime, eTime]
     );
     await conn.commit();
 
     await recalculateTotal(bookingId);
     triggerCalendarBackup();
-    res.status(201).json({ id, booking_id: bookingId, room_id: roomId, room_price: roomPrice || 0 });
+    res.status(201).json({
+      id, booking_id: bookingId, room_id: roomId, room_price: roomPrice || 0,
+      check_in_date: sDate, check_out_date: eDate, check_in_time: sTime, check_out_time: eTime,
+    });
+
   } catch (error) {
     try { await conn.rollback(); } catch {}
     console.error('Add room error:', error);
@@ -994,29 +1013,96 @@ async function removeRoom(req, res) {
   }
 }
 
+// Cập nhật giá và/hoặc ngày-giờ linh hoạt của phòng phụ
 async function updateRoomPrice(req, res) {
+  const { id: bookingId, roomId } = req.params;
+  const { roomPrice, checkInDate, checkOutDate, checkInTime, checkOutTime } = req.body;
+
+  const conn = await getConnection();
   try {
-    const { id: bookingId, roomId } = req.params;
-    const { roomPrice } = req.body;
-    if (roomPrice === undefined) return res.status(400).json({ error: 'Thiếu giá phòng' });
+    await conn.beginTransaction();
 
-    const b = await query('SELECT status FROM bookings WHERE id = ?', [bookingId]);
-    if (b.length === 0) return res.status(404).json({ error: 'Không tìm thấy booking' });
-    if (b[0].status === 'cancelled') return res.status(400).json({ error: 'Không thể sửa giá booking đã hủy' });
-
-    const result = await query(
-      'UPDATE booking_rooms SET room_price = ? WHERE id = ? AND booking_id = ?',
-      [Math.round(Number(roomPrice) || 0), roomId, bookingId]
+    const [bRows] = await conn.execute(
+      'SELECT check_in_date, check_out_date, check_in_time, check_out_time, status FROM bookings WHERE id = ? FOR UPDATE',
+      [bookingId]
     );
-    if (result.affectedRows === 0) return res.status(404).json({ error: 'Không tìm thấy phòng trong booking' });
+    if (bRows.length === 0) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Không tìm thấy booking' });
+    }
+    if (bRows[0].status === 'cancelled') {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Không thể sửa booking đã hủy' });
+    }
+
+    const [rows] = await conn.execute(
+      'SELECT * FROM booking_rooms WHERE id = ? AND booking_id = ? FOR UPDATE',
+      [roomId, bookingId]
+    );
+    if (rows.length === 0) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Không tìm thấy phòng trong booking' });
+    }
+    const cur = rows[0];
+
+    const sDate = checkInDate || formatDateString(cur.check_in_date) || formatDateString(bRows[0].check_in_date);
+    const eDate = checkOutDate || formatDateString(cur.check_out_date) || formatDateString(bRows[0].check_out_date);
+    const sTime = normTime(checkInTime, normTime(cur.check_in_time, normTime(bRows[0].check_in_time, '14:00:00')));
+    const eTime = normTime(checkOutTime, normTime(cur.check_out_time, normTime(bRows[0].check_out_time, '12:00:00')));
+
+    if (`${eDate} ${eTime}` <= `${sDate} ${sTime}`) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Thời điểm trả phòng phải sau thời điểm nhận phòng' });
+    }
+
+    const datesChanged =
+      checkInDate !== undefined || checkOutDate !== undefined ||
+      checkInTime !== undefined || checkOutTime !== undefined;
+
+    if (datesChanged) {
+      const conflict = await checkRoomConflictInTx(
+        conn, cur.room_id, sDate, eDate, bookingId, sTime, eTime
+      );
+      if (conflict.conflict) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: conflict.source === 'internal'
+            ? `Phòng đã được đặt bởi "${conflict.guestName}" trong khoảng này`
+            : `Phòng bị chặn bởi ${conflict.source}`
+        });
+      }
+    }
+
+    const price = roomPrice !== undefined && roomPrice !== null
+      ? Math.round(Number(roomPrice) || 0)
+      : Math.round(Number(cur.room_price) || 0);
+
+    await conn.execute(
+      `UPDATE booking_rooms
+       SET room_price = ?, check_in_date = ?, check_out_date = ?, check_in_time = ?, check_out_time = ?
+       WHERE id = ? AND booking_id = ?`,
+      [price, sDate, eDate, sTime, eTime, roomId, bookingId]
+    );
+    await conn.commit();
+
     await recalculateTotal(bookingId);
     triggerCalendarBackup();
-    res.json({ message: 'Cập nhật giá phòng thành công' });
+    res.json({
+      message: 'Cập nhật phòng bổ sung thành công',
+      id: roomId, room_price: price,
+      check_in_date: sDate, check_out_date: eDate,
+      check_in_time: sTime, check_out_time: eTime,
+    });
+
   } catch (error) {
-    console.error('Update room price error:', error);
-    res.status(500).json({ error: 'Lỗi cập nhật giá phòng' });
+    try { await conn.rollback(); } catch {}
+    console.error('Update additional room error:', error);
+    res.status(500).json({ error: 'Lỗi cập nhật phòng bổ sung' });
+  } finally {
+    conn.release();
   }
 }
+
 
 async function getBookingRooms(req, res) {
   try {
@@ -1070,12 +1156,14 @@ module.exports = {
   checkOut,
   earlyCheckout,
   addMotorbike,
+  updateMotorbike,
   removeMotorbike,
   addSurcharge,
   removeSurcharge,
   addRoom,
   removeRoom,
   updateRoomPrice,
+  updateRoom: updateRoomPrice,
   getBookingRooms,
   updateGuestPhone,
 };
