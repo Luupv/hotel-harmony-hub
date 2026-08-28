@@ -924,7 +924,11 @@ async function recalculateTotal(bookingId) {
 // ============ Multi-room booking ============
 async function addRoom(req, res) {
   const { id: bookingId } = req.params;
-  const { roomId, roomPrice } = req.body;
+  const {
+    roomId, roomPrice,
+    checkInDate, checkOutDate, checkInTime, checkOutTime,
+  } = req.body;
+
 
   const conn = await getConnection();
   try {
