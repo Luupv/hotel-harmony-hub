@@ -1095,10 +1095,14 @@ async function updateRoomPrice(req, res) {
     });
 
   } catch (error) {
-    console.error('Update room price error:', error);
-    res.status(500).json({ error: 'Lỗi cập nhật giá phòng' });
+    try { await conn.rollback(); } catch {}
+    console.error('Update additional room error:', error);
+    res.status(500).json({ error: 'Lỗi cập nhật phòng bổ sung' });
+  } finally {
+    conn.release();
   }
 }
+
 
 async function getBookingRooms(req, res) {
   try {
