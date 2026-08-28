@@ -33,7 +33,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
-import { Plus, Trash2, Home, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, Home, AlertTriangle, Pencil, Clock } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { formatCurrency, formatDate } from '@/lib/constants';
 import { calculateRoomPrice, getTodayLocalString } from '@/lib/pricing';
@@ -45,6 +45,10 @@ interface AdditionalRoom {
   room_type_name?: string;
   base_price?: number;
   room_price: number;
+  check_in_date?: string | null;
+  check_out_date?: string | null;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
 }
 
 interface Room {
@@ -108,6 +112,15 @@ export default function AdditionalRoomsCard({
   // Date selection for additional room
   const [roomCheckIn, setRoomCheckIn] = useState('');
   const [roomCheckOut, setRoomCheckOut] = useState('');
+  const [roomCheckInTime, setRoomCheckInTime] = useState('14:00');
+  const [roomCheckOutTime, setRoomCheckOutTime] = useState('12:00');
+
+  // Edit existing additional room (ngày/giờ/giá linh hoạt)
+  const [editingRoom, setEditingRoom] = useState<AdditionalRoom | null>(null);
+  const [editForm, setEditForm] = useState({
+    checkIn: '', checkOut: '', checkInTime: '14:00', checkOutTime: '12:00', price: '',
+  });
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   
   // Conflict checking
   const [conflicts, setConflicts] = useState<ConflictInfo[]>([]);
@@ -198,6 +211,8 @@ export default function AdditionalRoomsCard({
     const { start, end } = getDefaultDates();
     setRoomCheckIn(start);
     setRoomCheckOut(end);
+    setRoomCheckInTime('14:00');
+    setRoomCheckOutTime('12:00');
     setSelectedRoomId('');
     setUseCustomPrice(false);
     setCustomPrice('');
@@ -323,6 +338,10 @@ export default function AdditionalRoomsCard({
       const { error } = await bookingsApi.addRoom(bookingId, {
         roomId: selectedRoomId,
         roomPrice: calculatedPrice,
+        checkInDate: roomCheckIn,
+        checkOutDate: roomCheckOut,
+        checkInTime: roomCheckInTime,
+        checkOutTime: roomCheckOutTime,
       });
 
       if (error) throw error;
@@ -342,6 +361,43 @@ export default function AdditionalRoomsCard({
       });
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const openEditRoom = (room: AdditionalRoom) => {
+    setEditingRoom(room);
+    setEditForm({
+      checkIn: (room.check_in_date || checkInDate || '').slice(0, 10),
+      checkOut: (room.check_out_date || checkOutDate || '').slice(0, 10),
+      checkInTime: (room.check_in_time || '14:00:00').slice(0, 5),
+      checkOutTime: (room.check_out_time || '12:00:00').slice(0, 5),
+      price: String(Number(room.room_price || 0)),
+    });
+  };
+
+  const handleSaveEditRoom = async () => {
+    if (!editingRoom) return;
+    if (`${editForm.checkOut} ${editForm.checkOutTime}` <= `${editForm.checkIn} ${editForm.checkInTime}`) {
+      toast({ variant: 'destructive', title: 'Lỗi', description: 'Thời điểm trả phòng phải sau thời điểm nhận phòng' });
+      return;
+    }
+    setIsSavingEdit(true);
+    try {
+      const { error } = await bookingsApi.updateBookingRoom(bookingId, editingRoom.id, {
+        roomPrice: parseFloat(editForm.price) || 0,
+        checkInDate: editForm.checkIn,
+        checkOutDate: editForm.checkOut,
+        checkInTime: editForm.checkInTime,
+        checkOutTime: editForm.checkOutTime,
+      });
+      if (error) throw error;
+      toast({ title: 'Thành công', description: 'Đã cập nhật phòng bổ sung' });
+      setEditingRoom(null);
+      onRefresh();
+    } catch (error: any) {
+      toast({ variant: 'destructive', title: 'Lỗi', description: error.message || 'Không thể cập nhật phòng' });
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
@@ -413,9 +469,24 @@ export default function AdditionalRoomsCard({
                         ({room.room_type_name})
                       </span>
                     )}
+                    <div className="text-xs text-muted-foreground mt-1">
+                      {room.check_in_date
+                        ? `${formatDate(room.check_in_date)} ${(room.check_in_time || '14:00:00').slice(0, 5)} → ${formatDate(room.check_out_date || '')} ${(room.check_out_time || '12:00:00').slice(0, 5)}`
+                        : 'Theo lịch booking chính'}
+                    </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-medium">{formatCurrency(room.room_price)}</span>
+                    {canEdit && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 w-6 p-0"
+                        onClick={() => openEditRoom(room)}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </Button>
+                    )}
                     {canEdit && (
                       <Button
                         size="sm"
@@ -463,6 +534,26 @@ export default function AdditionalRoomsCard({
                   value={roomCheckOut}
                   onChange={(value) => handleDateChange('checkOut', value)}
                   min={roomCheckIn}
+                />
+              </div>
+            </div>
+
+            {/* Giờ linh hoạt */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="flex items-center gap-1"><Clock className="h-3 w-3" /> Giờ nhận</Label>
+                <Input
+                  type="time"
+                  value={roomCheckInTime}
+                  onChange={(e) => setRoomCheckInTime(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="flex items-center gap-1"><Clock className="h-3 w-3" /> Giờ trả</Label>
+                <Input
+                  type="time"
+                  value={roomCheckOutTime}
+                  onChange={(e) => setRoomCheckOutTime(e.target.value)}
                 />
               </div>
             </div>
