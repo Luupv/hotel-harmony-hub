@@ -947,9 +947,18 @@ async function addRoom(req, res) {
       return res.status(400).json({ error: 'Không thể thêm phòng cho booking đã đóng' });
     }
 
+    // Phòng phụ có thể có ngày/giờ riêng (linh hoạt); nếu không truyền -> theo booking chính
+    const sDate = checkInDate || formatDateString(check_in_date);
+    const eDate = checkOutDate || formatDateString(check_out_date);
+    const sTime = normTime(checkInTime, normTime(check_in_time, '14:00:00'));
+    const eTime = normTime(checkOutTime, normTime(check_out_time, '12:00:00'));
+    if (`${eDate} ${eTime}` <= `${sDate} ${sTime}`) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Thời điểm trả phòng phải sau thời điểm nhận phòng' });
+    }
+
     const conflict = await checkRoomConflictInTx(
-      conn, roomId, formatDateString(check_in_date), formatDateString(check_out_date), bookingId,
-      check_in_time || '14:00:00', check_out_time || '12:00:00'
+      conn, roomId, sDate, eDate, bookingId, sTime, eTime
     );
     if (conflict.conflict) {
       await conn.rollback();
@@ -962,14 +971,20 @@ async function addRoom(req, res) {
 
     const id = uuidv4();
     await conn.execute(
-      'INSERT INTO booking_rooms (id, booking_id, room_id, room_price) VALUES (?, ?, ?, ?)',
-      [id, bookingId, roomId, roomPrice || 0]
+      `INSERT INTO booking_rooms (id, booking_id, room_id, room_price,
+        check_in_date, check_out_date, check_in_time, check_out_time)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, bookingId, roomId, roomPrice || 0, sDate, eDate, sTime, eTime]
     );
     await conn.commit();
 
     await recalculateTotal(bookingId);
     triggerCalendarBackup();
-    res.status(201).json({ id, booking_id: bookingId, room_id: roomId, room_price: roomPrice || 0 });
+    res.status(201).json({
+      id, booking_id: bookingId, room_id: roomId, room_price: roomPrice || 0,
+      check_in_date: sDate, check_out_date: eDate, check_in_time: sTime, check_out_time: eTime,
+    });
+
   } catch (error) {
     try { await conn.rollback(); } catch {}
     console.error('Add room error:', error);
