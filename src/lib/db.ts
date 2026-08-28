@@ -415,6 +415,8 @@ export const bookingsApi = {
   addSurcharge: (id: string, data: any) => apiRequest<any>(`/bookings/${id}/surcharges`, { method: 'POST', body: JSON.stringify(data) }),
   removeSurcharge: (id: string, surchargeId: string) => apiRequest<void>(`/bookings/${id}/surcharges/${surchargeId}`, { method: 'DELETE' }),
   addMotorbike: (id: string, data: any) => apiRequest<any>(`/bookings/${id}/motorbikes`, { method: 'POST', body: JSON.stringify(data) }),
+  updateMotorbike: (id: string, rentalId: string, data: any) =>
+    apiRequest<any>(`/bookings/${id}/motorbikes/${rentalId}`, { method: 'PUT', body: JSON.stringify(data) }),
   removeMotorbike: (id: string, rentalId: string) => apiRequest<void>(`/bookings/${id}/motorbikes/${rentalId}`, { method: 'DELETE' }),
   // Multi-room
   getBookingRooms: (id: string) => apiRequest<any[]>(`/bookings/${id}/rooms`),
@@ -422,6 +424,9 @@ export const bookingsApi = {
   removeRoom: (id: string, roomId: string) => apiRequest<void>(`/bookings/${id}/rooms/${roomId}`, { method: 'DELETE' }),
   updateRoomPrice: (id: string, roomId: string, roomPrice: number) => 
     apiRequest<any>(`/bookings/${id}/rooms/${roomId}`, { method: 'PUT', body: JSON.stringify({ roomPrice }) }),
+  updateBookingRoom: (id: string, roomId: string, data: any) =>
+    apiRequest<any>(`/bookings/${id}/rooms/${roomId}`, { method: 'PUT', body: JSON.stringify(data) }),
+
   // Guest information
   updateGuestPhone: (id: string, guestPhone: string) =>
     apiRequest<any>(`/bookings/${id}/guest-phone`, { method: 'PUT', body: JSON.stringify({ guestPhone }) }),
