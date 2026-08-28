@@ -99,8 +99,23 @@ router.post('/:id/motorbikes', requireWriteAccess, [
   body('endDate').isDate().withMessage('Ngày kết thúc không hợp lệ'),
   body('pricePerDay').isFloat({ min: 0 }).withMessage('Giá phải là số dương'),
   body('deposit').optional().isFloat({ min: 0 }).withMessage('Tiền cọc phải là số dương'),
+  body('startTime').optional().matches(/^\d{2}:\d{2}(:\d{2})?$/).withMessage('Giờ nhận xe không hợp lệ'),
+  body('endTime').optional().matches(/^\d{2}:\d{2}(:\d{2})?$/).withMessage('Giờ trả xe không hợp lệ'),
   validate
 ], bookingController.addMotorbike);
+
+// PUT /api/bookings/:id/motorbikes/:motorbikeRentalId (sửa ngày/giờ/giá thuê xe)
+router.put('/:id/motorbikes/:motorbikeRentalId', requireWriteAccess, [
+  param('id').isUUID().withMessage('ID booking không hợp lệ'),
+  param('motorbikeRentalId').isUUID().withMessage('ID thuê xe không hợp lệ'),
+  body('startDate').optional().isDate().withMessage('Ngày bắt đầu không hợp lệ'),
+  body('endDate').optional().isDate().withMessage('Ngày kết thúc không hợp lệ'),
+  body('startTime').optional().matches(/^\d{2}:\d{2}(:\d{2})?$/).withMessage('Giờ nhận xe không hợp lệ'),
+  body('endTime').optional().matches(/^\d{2}:\d{2}(:\d{2})?$/).withMessage('Giờ trả xe không hợp lệ'),
+  body('pricePerDay').optional().isFloat({ min: 0 }).withMessage('Giá phải là số dương'),
+  body('totalAmount').optional().isFloat({ min: 0 }).withMessage('Tổng tiền phải là số dương'),
+  validate
+], bookingController.updateMotorbike);
 
 // DELETE /api/bookings/:id/motorbikes/:motorbikeRentalId
 router.delete('/:id/motorbikes/:motorbikeRentalId', requireWriteAccess, [
@@ -137,6 +152,10 @@ router.post('/:id/rooms', requireWriteAccess, [
   param('id').isUUID().withMessage('ID booking không hợp lệ'),
   body('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
   body('roomPrice').optional().isFloat({ min: 0 }).withMessage('Giá phòng phải là số dương'),
+  body('checkInDate').optional().isDate().withMessage('Ngày nhận phòng không hợp lệ'),
+  body('checkOutDate').optional().isDate().withMessage('Ngày trả phòng không hợp lệ'),
+  body('checkInTime').optional().matches(/^\d{2}:\d{2}(:\d{2})?$/).withMessage('Giờ nhận phòng không hợp lệ'),
+  body('checkOutTime').optional().matches(/^\d{2}:\d{2}(:\d{2})?$/).withMessage('Giờ trả phòng không hợp lệ'),
   validate
 ], bookingController.addRoom);
 
@@ -151,7 +170,11 @@ router.delete('/:id/rooms/:roomId', requireWriteAccess, [
 router.put('/:id/rooms/:roomId', requireWriteAccess, [
   param('id').isUUID().withMessage('ID booking không hợp lệ'),
   param('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
-  body('roomPrice').isFloat({ min: 0 }).withMessage('Giá phòng phải là số dương'),
+  body('roomPrice').optional().isFloat({ min: 0 }).withMessage('Giá phòng phải là số dương'),
+  body('checkInDate').optional().isDate().withMessage('Ngày nhận phòng không hợp lệ'),
+  body('checkOutDate').optional().isDate().withMessage('Ngày trả phòng không hợp lệ'),
+  body('checkInTime').optional().matches(/^\d{2}:\d{2}(:\d{2})?$/).withMessage('Giờ nhận phòng không hợp lệ'),
+  body('checkOutTime').optional().matches(/^\d{2}:\d{2}(:\d{2})?$/).withMessage('Giờ trả phòng không hợp lệ'),
   validate
 ], bookingController.updateRoomPrice);
 
