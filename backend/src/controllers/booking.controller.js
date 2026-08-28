@@ -77,18 +77,19 @@ async function checkRoomConflictInTx(
   const [r1] = await conn.execute(sql1, p1);
   if (r1.length) return { conflict: true, guestName: r1[0].guest_name, source: 'internal' };
 
-  // Additional rooms in booking_rooms
+  // Additional rooms in booking_rooms (dùng ngày/giờ riêng của phòng phụ nếu có)
   const p2 = [roomId, requestedEnd, requestedStart];
   let sql2 = `SELECT b.id, b.guest_name FROM booking_rooms br
               INNER JOIN bookings b ON br.booking_id = b.id
               WHERE br.room_id = ?
               AND b.status NOT IN ('cancelled', 'checked_out')
-              AND TIMESTAMP(DATE(b.check_in_date), COALESCE(b.check_in_time, '14:00:00')) < TIMESTAMP(?)
-              AND TIMESTAMP(DATE(b.check_out_date), COALESCE(b.check_out_time, '12:00:00')) > TIMESTAMP(?)`;
+              AND TIMESTAMP(DATE(COALESCE(br.check_in_date, b.check_in_date)), COALESCE(br.check_in_time, b.check_in_time, '14:00:00')) < TIMESTAMP(?)
+              AND TIMESTAMP(DATE(COALESCE(br.check_out_date, b.check_out_date)), COALESCE(br.check_out_time, b.check_out_time, '12:00:00')) > TIMESTAMP(?)`;
   if (excludeBookingId) { sql2 += ' AND b.id != ?'; p2.push(excludeBookingId); }
   sql2 += ' FOR UPDATE';
   const [r2] = await conn.execute(sql2, p2);
   if (r2.length) return { conflict: true, guestName: r2[0].guest_name, source: 'internal' };
+
 
   // External bookings (OTA). Bỏ qua block OTA đã được attach vào chính booking đang sửa,
   // nếu không nhân viên sẽ không đổi/gia hạn được ngày của booking gốc từ OTA.
