@@ -32,6 +32,8 @@ const { scheduleWebhookSync, ensureSettingsTable } = require('./controllers/webh
 const { ensureHousekeepingSchema } = require('./controllers/housekeeping.controller');
 const { ensureBookingTimeSchema } = require('./utils/ensureBookingTimeSchema');
 const { ensureUserRoleSchema } = require('./utils/ensureUserRoleSchema');
+const { ensureFlexibleItemSchema } = require('./utils/ensureFlexibleItemSchema');
+
 
 
 const app = express();
@@ -191,6 +193,16 @@ async function startServer() {
     } catch (err) {
       console.error('⚠️ Không cập nhật được enum role:', err.message || err);
     }
+
+    try {
+      const rf = await ensureFlexibleItemSchema();
+      if (rf.added.length) console.log('🛵 Đã thêm cột ngày/giờ linh hoạt:', rf.added.join(', '));
+      else console.log('🛵 Ngày/giờ linh hoạt cho phòng phụ & xe máy sẵn sàng');
+    } catch (err) {
+      console.error('⚠️ Không kiểm tra được cột ngày/giờ linh hoạt:', err.message || err);
+    }
+
+
 
     try {
       await ensureHousekeepingSchema();
