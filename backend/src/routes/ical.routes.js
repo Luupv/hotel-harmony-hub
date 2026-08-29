@@ -7,7 +7,8 @@ const { authenticate, requireAdmin, requireWriteAccess } = require('../middlewar
 const router = express.Router();
 
 // PUBLIC: iCal export feed (no auth - OTAs need to access this)
-router.get('/export/:roomId', [
+// Chấp nhận cả /export/:roomId và /export/:roomId.ics (một số OTA yêu cầu đuôi .ics)
+router.get('/export/:roomId([0-9a-fA-F-]{36})(.ics)?', [
   param('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
   validate
 ], icalController.exportRoomCalendar);
