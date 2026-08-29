@@ -218,7 +218,8 @@ function generateIcalFeed(roomNumber, bookings, roomId) {
     'PRODID:-//ThanhNha House//Hotel Management//VI',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    `X-WR-CALNAME:Phòng ${roomNumber}`,
+    `X-WR-CALNAME:${escapeIcalText(`Phong ${roomNumber}`)}`,
+    'X-WR-TIMEZONE:Asia/Ho_Chi_Minh',
   ];
 
   for (const b of bookings) {
