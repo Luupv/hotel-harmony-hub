@@ -238,24 +238,25 @@ function generateIcalFeed(roomNumber, bookings, roomId) {
     const checkIn = formatDateToIcal(startDate);
     const checkOut = formatDateToIcal(endDate);
     // Không lộ tên khách ra feed công khai — dùng label chung. Giữ nguyên nhãn khóa lễ.
-    const isBlock = typeof b.guest_name === 'string' && b.guest_name.startsWith('🔒');
-    const summary = isBlock ? b.guest_name : 'Đã đặt';
+    const raw = typeof b.guest_name === 'string' ? b.guest_name : '';
+    const isBlock = raw.startsWith('🔒') || raw.startsWith('🔧');
+    const summary = escapeIcalText(isBlock ? raw : 'Booked') || 'Blocked';
+    const uid = `${String(b.id).replace(/[^A-Za-z0-9-]/g, '')}${roomId ? `-${String(roomId).replace(/[^A-Za-z0-9-]/g, '')}` : ''}@thanhnhahouse.com`;
     ical.push(
       'BEGIN:VEVENT',
       `DTSTART;VALUE=DATE:${checkIn}`,
       `DTEND;VALUE=DATE:${checkOut}`,
-
       `DTSTAMP:${now}`,
-      `UID:${b.id}${roomId ? `-${roomId}` : ''}@thanhnhahouse`,
+      `UID:${uid}`,
       `SUMMARY:${summary}`,
-      `DESCRIPTION:Booking ${b.id}`,
       'STATUS:CONFIRMED',
+      'TRANSP:OPAQUE',
       'END:VEVENT'
     );
   }
 
   ical.push('END:VCALENDAR');
-  return ical.join('\r\n');
+  return ical.map(foldIcalLine).join('\r\n') + '\r\n';
 }
 
 // Convert iCal date/datetime string to YYYY-MM-DD in Vietnam timezone (UTC+7)
