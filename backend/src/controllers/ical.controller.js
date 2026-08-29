@@ -450,10 +450,15 @@ async function exportRoomCalendar(req, res) {
     const ical = generateIcalFeed(rooms[0].room_number, [...allBookings, ...holidayBlocks], roomId);
 
     res.set({
+      // Agoda tải feed bằng crawler đơn giản: dùng inline + cho phép mọi origin
       'Content-Type': 'text/calendar; charset=utf-8',
-      'Content-Disposition': `attachment; filename="room-${rooms[0].room_number}.ics"`,
+      'Content-Disposition': `inline; filename="room-${String(rooms[0].room_number).replace(/[^A-Za-z0-9-]/g, '')}.ics"`,
       'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Access-Control-Allow-Origin': '*',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+      'X-Robots-Tag': 'noindex',
     });
+    res.removeHeader('Content-Security-Policy');
     res.send(ical);
   } catch (error) {
     console.error('Export iCal error:', error);
