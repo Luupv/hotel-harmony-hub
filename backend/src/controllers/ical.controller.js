@@ -183,6 +183,33 @@ async function getHolidayLocks(req, res) {
 }
 
 
+// Agoda/Ctrip dùng parser nghiêm ngặt: chỉ chấp nhận ASCII, dòng <= 75 octet.
+function toAscii(str) {
+  return String(str == null ? '' : str)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .replace(/[^\x20-\x7E]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeIcalText(str) {
+  return toAscii(str).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,');
+}
+
+function foldIcalLine(line) {
+  if (line.length <= 75) return line;
+  const parts = [line.slice(0, 75)];
+  let rest = line.slice(75);
+  while (rest.length > 74) {
+    parts.push(' ' + rest.slice(0, 74));
+    rest = rest.slice(74);
+  }
+  if (rest.length) parts.push(' ' + rest);
+  return parts.join('\r\n');
+}
+
 function generateIcalFeed(roomNumber, bookings, roomId) {
   const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   let ical = [
@@ -191,7 +218,8 @@ function generateIcalFeed(roomNumber, bookings, roomId) {
     'PRODID:-//ThanhNha House//Hotel Management//VI',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    `X-WR-CALNAME:Phòng ${roomNumber}`,
+    `X-WR-CALNAME:${escapeIcalText(`Phong ${roomNumber}`)}`,
+    'X-WR-TIMEZONE:Asia/Ho_Chi_Minh',
   ];
 
   for (const b of bookings) {
@@ -210,24 +238,25 @@ function generateIcalFeed(roomNumber, bookings, roomId) {
     const checkIn = formatDateToIcal(startDate);
     const checkOut = formatDateToIcal(endDate);
     // Không lộ tên khách ra feed công khai — dùng label chung. Giữ nguyên nhãn khóa lễ.
-    const isBlock = typeof b.guest_name === 'string' && b.guest_name.startsWith('🔒');
-    const summary = isBlock ? b.guest_name : 'Đã đặt';
+    const raw = typeof b.guest_name === 'string' ? b.guest_name : '';
+    const isBlock = raw.startsWith('🔒') || raw.startsWith('🔧');
+    const summary = escapeIcalText(isBlock ? raw : 'Booked') || 'Blocked';
+    const uid = `${String(b.id).replace(/[^A-Za-z0-9-]/g, '')}${roomId ? `-${String(roomId).replace(/[^A-Za-z0-9-]/g, '')}` : ''}@thanhnhahouse.com`;
     ical.push(
       'BEGIN:VEVENT',
       `DTSTART;VALUE=DATE:${checkIn}`,
       `DTEND;VALUE=DATE:${checkOut}`,
-
       `DTSTAMP:${now}`,
-      `UID:${b.id}${roomId ? `-${roomId}` : ''}@thanhnhahouse`,
+      `UID:${uid}`,
       `SUMMARY:${summary}`,
-      `DESCRIPTION:Booking ${b.id}`,
       'STATUS:CONFIRMED',
+      'TRANSP:OPAQUE',
       'END:VEVENT'
     );
   }
 
   ical.push('END:VCALENDAR');
-  return ical.join('\r\n');
+  return ical.map(foldIcalLine).join('\r\n') + '\r\n';
 }
 
 // Convert iCal date/datetime string to YYYY-MM-DD in Vietnam timezone (UTC+7)
@@ -421,10 +450,15 @@ async function exportRoomCalendar(req, res) {
     const ical = generateIcalFeed(rooms[0].room_number, [...allBookings, ...holidayBlocks], roomId);
 
     res.set({
+      // Agoda tải feed bằng crawler đơn giản: dùng inline + cho phép mọi origin
       'Content-Type': 'text/calendar; charset=utf-8',
-      'Content-Disposition': `attachment; filename="room-${rooms[0].room_number}.ics"`,
+      'Content-Disposition': `inline; filename="room-${String(rooms[0].room_number).replace(/[^A-Za-z0-9-]/g, '')}.ics"`,
       'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Access-Control-Allow-Origin': '*',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+      'X-Robots-Tag': 'noindex',
     });
+    res.removeHeader('Content-Security-Policy');
     res.send(ical);
   } catch (error) {
     console.error('Export iCal error:', error);
