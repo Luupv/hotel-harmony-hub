@@ -8,7 +8,13 @@ const router = express.Router();
 
 // PUBLIC: iCal export feed (no auth - OTAs need to access this)
 // Chấp nhận cả /export/:roomId và /export/:roomId.ics (một số OTA yêu cầu đuôi .ics)
-router.get('/export/:roomId([0-9a-fA-F-]{36})(.ics)?', [
+router.get('/export/:roomId', [
+  (req, res, next) => {
+    if (typeof req.params.roomId === 'string' && req.params.roomId.toLowerCase().endsWith('.ics')) {
+      req.params.roomId = req.params.roomId.slice(0, -4);
+    }
+    next();
+  },
   param('roomId').isUUID().withMessage('ID phòng không hợp lệ'),
   validate
 ], icalController.exportRoomCalendar);
